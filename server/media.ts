@@ -71,7 +71,7 @@ async function generateViaFal(falKey: string, engPrompt: string, originalPrompt:
   const j = (await r.json()) as { images?: Array<{ url?: string }> };
   const outUrl = j.images?.[0]?.url;
   if (!outUrl) throw new Error('FAL: пустой URL изображения');
-  const imgResp = await fetch(outUrl, { signal: AbortSignal.timeout(300000) });
+  const imgResp = await fetch(outUrl, { signal: AbortSignal.timeout(720000) });
   if (!imgResp.ok) throw new Error(`FAL image HTTP ${imgResp.status}`);
   const buf = Buffer.from(await imgResp.arrayBuffer());
   return {

@@ -524,7 +524,7 @@ async function callOpenAICompat(providerId: string, messages: ChatMessage[], vis
       messages: msgs,
       max_tokens: 4096,
     }),
-    signal: AbortSignal.timeout(300000),
+    signal: AbortSignal.timeout(720000),
   });
 
   if (!resp.ok) {
@@ -569,7 +569,7 @@ async function* callOpenAICompatStream(
       messages: msgs,
       stream: true, max_tokens: 4096,
     }),
-    signal: AbortSignal.timeout(300000),
+    signal: AbortSignal.timeout(720000),
   });
 
   if (!resp.ok || !resp.body) {
