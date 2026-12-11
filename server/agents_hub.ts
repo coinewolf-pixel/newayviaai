@@ -111,14 +111,15 @@ export async function dispatchToBotTeam(
     const bot = BOT_TEAM.vision_media;
     if (imgUrl && (RE_IMAGE_EDIT_CMD.test(userText) || role === 'vision_media')) {
       const edited = await editImage(imgUrl, userText || 'сделай контурную раскраску');
+      const imgSrc = edited.url || (edited.image_b64 ? `data:${edited.mime || 'image/png'};base64,${edited.image_b64}` : '');
       return {
         type: 'image',
-        url: edited.url,
+        url: imgSrc,
         image_b64: edited.image_b64,
         mime: edited.mime,
-        prompt: userText,
-        engine: edited.engine,
         prompt: `${bot.badge}: ${userText || 'Раскраска готова'}`,
+        answer: imgSrc ? `${bot.badge}: Контурная раскраска готова!\n\n![Раскраска](${imgSrc})` : `${bot.badge}: Не удалось обработать фото.`,
+        engine: edited.engine,
         bot: bot.name,
         creditAction: 'image_edit',
         creditAmount: 1.5,
