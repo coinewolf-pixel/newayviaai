@@ -659,6 +659,48 @@ async function* callOpenAICompatStream(
   if (tail) yield tail;
 }
 
+
+async function callOllamaNativeVision(messages: ChatMessage[]): Promise<string> {
+  const model = process.env.OLLAMA_VISION_MODEL || 'moondream:latest';
+  const cleanMsgs = trimVisionHistory(messages);
+  const ollamaMsgs: Array<{ role: string; content: string; images?: string[] }> = [];
+
+  for (const m of cleanMsgs) {
+    if (typeof m.content === 'string') {
+      ollamaMsgs.push({ role: m.role, content: m.content });
+    } else if (Array.isArray(m.content)) {
+      const texts: string[] = [];
+      const imgs: string[] = [];
+      for (const part of m.content) {
+        if (part?.type === 'text' && part.text) texts.push(part.text);
+        if (part?.type === 'image_url' && part.image_url?.url) {
+          const shrunk = compressDataUrl(part.image_url.url);
+          const b64 = shrunk.includes(',') ? shrunk.split(',')[1] : shrunk;
+          if (b64) imgs.push(b64);
+        }
+      }
+      ollamaMsgs.push({
+        role: m.role,
+        content: texts.join(' ') || 'Опиши подробно это изображение на русском языке.',
+        ...(imgs.length > 0 ? { images: imgs } : {}),
+      });
+    }
+  }
+
+  const resp = await fetch('http://127.0.0', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model, messages: ollamaMsgs, stream: false }),
+    signal: AbortSignal.timeout(120000),
+  });
+  if (!resp.ok) {
+    const err = await resp.text().catch(() => '');
+    throw new Error(`Ollama Vision HTTP ${resp.status}: ${err.slice(0, 180)}`);
+  }
+  const data = (await resp.json()) as { message?: { content?: string } };
+  return (data.message?.content || '').trim() || '(пустой ответ от vision-модели)';
+}
+
 export async function chat(
   messages: ChatMessage[],
   opts?: { vision?: boolean; systemInstruction?: string; fast?: boolean }
@@ -669,6 +711,10 @@ export async function chat(
     if (isConfigured('gemini')) {
       return callGemini(messages, opts);
     }
+  }
+
+  if (opts?.vision && primary === 'local') {
+    return await callOllamaNativeVision(messages);
   }
 
   if (primary !== 'gemini' && isConfigured(primary)) {
