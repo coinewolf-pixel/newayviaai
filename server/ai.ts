@@ -681,7 +681,7 @@ async function callOllamaNativeVision(messages: ChatMessage[]): Promise<string> 
       }
       ollamaMsgs.push({
         role: m.role,
-        content: texts.join(' ') || 'Опиши подробно это изображение на русском языке.',
+        content: 'Describe this image in detail.',
         ...(imgs.length > 0 ? { images: imgs } : {}),
       });
     }
@@ -699,7 +699,17 @@ async function callOllamaNativeVision(messages: ChatMessage[]): Promise<string> 
     throw new Error(`Ollama Vision HTTP ${resp.status}: ${err.slice(0, 180)}`);
   }
   const data = (await resp.json()) as { message?: { content?: string } };
-  return (data.message?.content || '').trim() || '(пустой ответ от vision-модели)';
+  const engDesc = (data.message?.content || '').trim();
+  if (!engDesc) return 'Не удалось распознать содержимое изображения.';
+  try {
+    const ruAns = await callOpenAICompat('local', [
+      { role: 'system', content: 'Переведи описание изображения на естественный русский язык и кратко ответь на вопрос пользователя.' },
+      { role: 'user', content: `Вопрос пользователя: ${ollamaMsgs[ollamaMsgs.length - 1]?.content || 'Опиши фото'}\nОписание картинки: ${engDesc}` }
+    ]);
+    return ruAns || engDesc;
+  } catch {
+    return engDesc;
+  }
 }
 
 export async function chat(
