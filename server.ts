@@ -137,6 +137,7 @@ for (const page of ['index', 'app', 'connect', 'wallet', 'memory', 'admin']) {
 }
 
 app.use(express.static(WEB_DIR));
+app.use('/generated', express.static(path.resolve(process.cwd(), 'data', 'generated')));
 app.use('/src/assets', express.static(path.resolve(__dirname, 'src', 'assets')));
 
 // --- Health & Info ---

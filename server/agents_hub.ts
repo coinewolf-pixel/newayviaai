@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import { chat, type ChatMessage } from './ai.ts';
 import { editImage, generateImage, makeSlides } from './media.ts';
 import { buildZip, proposeProject } from './coder.ts';
@@ -111,14 +113,19 @@ export async function dispatchToBotTeam(
     const bot = BOT_TEAM.vision_media;
     if (imgUrl && (RE_IMAGE_EDIT_CMD.test(userText) || role === 'vision_media')) {
       const edited = await editImage(imgUrl, userText || 'сделай контурную раскраску');
-      const imgSrc = edited.url || (edited.image_b64 ? `data:${edited.mime || 'image/png'};base64,${edited.image_b64}` : '');
+      let publicUrl = edited.url || '';
+      if (edited.image_b64) {
+        const genDir = path.resolve(process.cwd(), 'data', 'generated');
+        fs.mkdirSync(genDir, { recursive: true });
+        const fname = `coloring_${Date.now()}.png`;
+        fs.writeFileSync(path.join(genDir, fname), Buffer.from(edited.image_b64, 'base64'));
+        publicUrl = `/generated/${fname}`;
+      }
       return {
         type: 'image',
-        url: imgSrc,
-        image_b64: edited.image_b64,
-        mime: edited.mime,
+        url: publicUrl,
         prompt: `${bot.badge}: ${userText || 'Раскраска готова'}`,
-        answer: imgSrc ? `${bot.badge}: Контурная раскраска готова!\n\n![Раскраска](${imgSrc})` : `${bot.badge}: Не удалось обработать фото.`,
+        answer: publicUrl ? `${bot.badge}: Контурная раскраска готова!\n\n![Раскраска](${publicUrl})` : `${bot.badge}: Не удалось обработать фото.`,
         engine: edited.engine,
         bot: bot.name,
         creditAction: 'image_edit',
