@@ -111,7 +111,7 @@ export async function dispatchToBotTeam(
   // 1. Ветка VisionMediaBot (если есть фото или выбран бот дизайна/картинок)
   if (imgUrl || role === 'vision_media') {
     const bot = BOT_TEAM.vision_media;
-    if (imgUrl && (RE_IMAGE_EDIT_CMD.test(userText) || role === 'vision_media')) {
+    if (imgUrl && RE_IMAGE_EDIT_CMD.test(userText)) {
       const edited = await editImage(imgUrl, userText || 'сделай контурную раскраску');
       let publicUrl = edited.url || '';
       if (edited.image_b64) {

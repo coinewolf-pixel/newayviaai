@@ -2743,19 +2743,20 @@ refreshAuthSession();
 <script src="/agent_widget.js"></script>
 <script>
 (function(){
-  function upgradeColoringBlocks() {
-    document.querySelectorAll('div, p').forEach(el => {
-      if (el.dataset.coloringDone) return;
-      const txt = el.textContent || '';
-      if (txt.includes('Контурная раскраска готова!') && txt.includes('/generated/coloring_')) {
-        const m = txt.match(/(\/generated\/coloring_\d+\.png)/);
+  setInterval(function(){
+    var all = document.querySelectorAll('div, p');
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (el.dataset.colFixed) continue;
+      var html = el.innerHTML || '';
+      if (html.indexOf('&lt;img src="/generated/coloring_') !== -1 && el.querySelectorAll('div').length === 0) {
+        var m = html.match(/(\/generated\/coloring_\d+\.png)/);
         if (m) {
-          el.dataset.coloringDone = '1';
+          el.dataset.colFixed = '1';
           el.innerHTML = '🎨 <b>VisionMediaBot: Контурная раскраска готова!</b><br><img src="' + m[1] + '" style="max-width:340px;border-radius:12px;margin-top:10px;border:1px solid #3f3f46;background:#fff;"><br><a href="' + m[1] + '" download style="display:inline-block;margin-top:8px;padding:6px 14px;background:#f59e0b;color:#000;border-radius:8px;font-weight:600;text-decoration:none;font-size:12px;">⬇ Скачать раскраску (PNG)</a>';
         }
       }
-    });
-  }
-  setInterval(upgradeColoringBlocks, 400);
+    }
+  }, 300);
 })();
 </script></body>
