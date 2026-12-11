@@ -17,7 +17,7 @@ import {
   type ChatMessage,
 } from './server/ai.ts';
 import { synthesizeSpeech } from './server/voice.ts';
-import { BOT_TEAM, dispatchToBotTeam } from './server/agents_hub.ts';
+import { BOT_TEAM, dispatchToBotTeam, getRecentBotActivity } from './server/agents_hub.ts';
 import { startAutoTrainer, getTrainerStatus, addTrainingTopics, runOneTrainingCycle } from './server/auto_trainer.ts';
 import {
   classifyIntent,
@@ -142,6 +142,33 @@ app.use('/src/assets', express.static(path.resolve(__dirname, 'src', 'assets')))
 // --- Health & Info ---
 app.get('/health', (_req, res) => {
   res.json({ service: 'Ayvia AI Pro', status: 'ok' });
+});
+
+
+app.get('/team/live', (_req, res) => {
+  const trainer = getTrainerStatus();
+  const logs = getRecentBotActivity();
+  const agents = Object.values(BOT_TEAM);
+  const html = `<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta http-equiv="refresh" content="5"><title>Монитор команды ботов Ayvia AI</title><script src="https://tailwindcss.com"></script></head><body class="bg-zinc-950 text-zinc-100 p-6 font-sans">
+  <div class="max-w-4xl mx-auto space-y-6">
+    <div class="flex items-center justify-between border-b border-zinc-800 pb-4">
+      <h1 class="text-2xl font-bold text-amber-400">🤖 Живой монитор команды ботов Ayvia AI</h1>
+      <span class="text-xs text-zinc-400">Автообновление каждые 5 сек</span>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      ${agents.map(a => `<div class="bg-zinc-900 border border-zinc-800 rounded-xl p-4"><div class="font-semibold text-amber-300">${a.badge} — ${a.name}</div><div class="text-xs text-zinc-400 mt-1">Модель: ${a.model}</div><div class="text-sm text-zinc-300 mt-2">${a.description}</div></div>`).join('')}
+    </div>
+    <div class="bg-zinc-900 border border-zinc-800 rounded-xl p-4">
+      <h2 class="font-semibold text-emerald-400 mb-2">📚 Фоновый авто-тренер (ResearchBot)</h2>
+      <p class="text-sm">Статус: <b>${trainer.busy ? '🔄 Сейчас изучает тему...' : '✅ Активен (ждёт цикл)'}</b> | Изучено циклов: <b>${trainer.completed_count}</b></p>
+      <p class="text-sm text-zinc-400 mt-1">Последняя тема: ${trainer.last_topic || 'ещё не запускался'} | Следующая: ${trainer.next_topic || '-'}</p>
+    </div>
+    <div class="bg-zinc-900 border border-zinc-800 rounded-xl p-4">
+      <h2 class="font-semibold text-sky-400 mb-3">⚡ Лента последних действий ботов</h2>
+      ${logs.length === 0 ? '<p class="text-sm text-zinc-500">Пока нет новых задач в этой сессии — напишите что-нибудь в чат!</p>' : `<div class="space-y-2">${logs.map(l => `<div class="text-sm border-b border-zinc-800/60 pb-1 flex gap-3"><span class="text-zinc-500 font-mono">${l.time}</span><span class="text-amber-300 font-medium">${l.bot}</span><span class="text-zinc-300">${l.task}</span></div>`).join('')}</div>`}
+    </div>
+  </div></body></html>`;
+  res.type('text/html').send(html);
 });
 
 app.get('/agents/list', (_req, res) => {

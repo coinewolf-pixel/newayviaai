@@ -73,12 +73,37 @@ function extractLastImageUrl(messages: ChatMessage[]): string | null {
   return null;
 }
 
+
+export interface BotActivityItem {
+  time: string;
+  bot: string;
+  action: string;
+  task: string;
+}
+
+const RECENT_ACTIVITY: BotActivityItem[] = [];
+
+export function logBotActivity(bot: string, action: string, task: string) {
+  RECENT_ACTIVITY.unshift({
+    time: new Date().toLocaleTimeString('ru-RU', { hour12: false }),
+    bot,
+    action,
+    task: (task || '').slice(0, 90),
+  });
+  if (RECENT_ACTIVITY.length > 30) RECENT_ACTIVITY.pop();
+}
+
+export function getRecentBotActivity(): BotActivityItem[] {
+  return RECENT_ACTIVITY;
+}
+
 export async function dispatchToBotTeam(
   messages: ChatMessage[],
   userText: string,
   forcedRole?: string
 ): Promise<Record<string, unknown>> {
   const role = (forcedRole && forcedRole in BOT_TEAM ? forcedRole : 'auto') as BotRoleId;
+  logBotActivity(BOT_TEAM[role].badge, 'получил задачу', userText || '[Фото/Файл]');
   const imgUrl = extractLastImageUrl(messages);
 
   // 1. Ветка VisionMediaBot (если есть фото или выбран бот дизайна/картинок)
