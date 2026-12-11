@@ -564,7 +564,7 @@ async function callOpenAICompat(providerId: string, messages: ChatMessage[], vis
       model,
       messages: msgs,
       max_tokens: 2048,
-      options: { num_ctx: 8192 },
+      options: { num_ctx: model.includes('coder') || model.includes('vl') || model.includes('moondream') ? 6144 : 2048, num_thread: 10 },
     }),
     signal: AbortSignal.timeout(720000),
   });
@@ -611,7 +611,7 @@ async function* callOpenAICompatStream(
       model,
       messages: msgs,
       stream: true, max_tokens: 2048,
-      options: { num_ctx: 8192 },
+      options: { num_ctx: model.includes('coder') || model.includes('vl') || model.includes('moondream') ? 6144 : 2048, num_thread: 10 },
     }),
     signal: AbortSignal.timeout(720000),
   });
