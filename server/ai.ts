@@ -531,7 +531,7 @@ function pickSmartModel(providerId: string, messages: ChatMessage[], vision?: bo
   const baseModel = modelFor(providerId);
   if (providerId !== 'local') return baseModel;
   const hasImg = Boolean(vision) || messages.some(m => Array.isArray(m.content) && m.content.some(x => x?.type === 'image_url'));
-  if (hasImg) return process.env.OLLAMA_VISION_MODEL || 'qwen2.5vl:7b';
+  if (hasImg) return process.env.OLLAMA_VISION_MODEL || 'moondream:latest';
   const lastTxt = [...messages].reverse().find(m => m.role === 'user' && typeof m.content === 'string');
   const q = String(lastTxt?.content || '').toLowerCase();
   if (/\b(код|code|сайт|лендинг|html|css|react|python|скрипт|бот|api)\b/.test(q)) {
