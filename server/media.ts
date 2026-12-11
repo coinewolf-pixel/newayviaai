@@ -1,5 +1,5 @@
 import { chat, getImageEngine } from './ai.ts';
-import { comfyImg2Img, comfyTxt2Img } from './comfy.ts';
+import { comfyImg2Img, comfyColoringBook, comfyTxt2Img } from './comfy.ts';
 
 export class DisallowedContentError extends Error {
   constructor(message: string) {
@@ -181,6 +181,13 @@ export async function editImage(imageUrl: string, instruction: string) {
     } catch {
       // fall back to vision-guided generation when ComfyUI :8188 is unavailable
     }
+  }
+
+  if (/(раскраск|raskrask|nerkir|ներկիր|контур|kontur|обведи|coloring|lineart|чёрно-бел.*рисунок|черно-бел.*рисунок)/i.test(cleanInstr)) {
+    try {
+      const colRes = await comfyColoringBook(imageUrl);
+      return { prompt: cleanInstr, enhanced: 'coloring book lineart', url: colRes.url, image_b64: colRes.image_b64, mime: colRes.mime, engine: colRes.engine, checkpoint: colRes.checkpoint, instruction, type: 'image' };
+    } catch {}
   }
 
   // 2. Vision description fallback (for FAL_KEY or when ComfyUI is offline)

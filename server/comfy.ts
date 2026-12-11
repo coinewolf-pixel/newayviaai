@@ -330,3 +330,58 @@ export async function comfyImg2Img(
 
   return pollAndFetchOutput(base, submitted.prompt_id, 'comfyui-img2img', checkpoint);
 }
+
+
+export async function comfyColoringBook(imageDataUrl: string): Promise<ComfyResult> {
+  const base = comfyBaseUrl();
+  const checkpoint = await pickCheckpoint(base);
+  const uploadedName = await uploadInputImage(base, imageDataUrl);
+  const seed = crypto.randomInt(1, 2147483647);
+
+  const workflow: Record<string, unknown> = {
+    '1': { class_type: 'LoadImage', inputs: { image: uploadedName } },
+    '2': { class_type: 'LineArtPreprocessor', inputs: { coarse: 'disable', resolution: 512, image: ['1', 0] } },
+    '3': { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: checkpoint } },
+    '4': { class_type: 'ControlNetLoader', inputs: { control_net_name: 'control_v11p_sd15_lineart.pth' } },
+    '5': {
+      class_type: 'CLIPTextEncode',
+      inputs: {
+        text: 'coloring book page, clean black ink lineart outlines on pure white background, minimalist vector contour drawing, no shading, no grayscale, no color fill',
+        clip: ['3', 1],
+      },
+    },
+    '6': {
+      class_type: 'CLIPTextEncode',
+      inputs: {
+        text: 'color, colorful, shading, shadows, gradient, gray background, blurry, deformed face, extra limbs, text, watermark',
+        clip: ['3', 1],
+      },
+    },
+    '7': {
+      class_type: 'ControlNetApply',
+      inputs: { strength: 0.95, conditioning: ['5', 0], control_net: ['4', 0], image: ['2', 0] },
+    },
+    '8': { class_type: 'EmptyLatentImage', inputs: { width: 512, height: 512, batch_size: 1 } },
+    '9': {
+      class_type: 'KSampler',
+      inputs: {
+        seed, steps: 20, cfg: 7.0, sampler_name: 'euler_ancestral', scheduler: 'normal', denoise: 1.0,
+        model: ['3', 0], positive: ['7', 0], negative: ['6', 0], latent_image: ['8', 0],
+      },
+    },
+    '10': { class_type: 'VAEDecode', inputs: { samples: ['9', 0], vae: ['3', 2] } },
+    '11': { class_type: 'SaveImage', inputs: { filename_prefix: 'ayvia_coloring', images: ['10', 0] } },
+  };
+
+  const clientId = crypto.randomUUID();
+  const submitResp = await fetch(`${base}/prompt`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: workflow, client_id: clientId }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!submitResp.ok) throw new Error(`ComfyUI ControlNet HTTP ${submitResp.status}`);
+  const submitted = (await submitResp.json()) as { prompt_id?: string };
+  if (!submitted.prompt_id) throw new Error('ComfyUI не вернул prompt_id');
+  return pollAndFetchOutput(base, submitted.prompt_id, 'comfyui-coloring', checkpoint);
+}
