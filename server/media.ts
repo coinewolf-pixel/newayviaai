@@ -1,4 +1,5 @@
-import { chat } from './ai.ts';
+import { chat, getImageEngine } from './ai.ts';
+import { comfyImg2Img, comfyTxt2Img } from './comfy.ts';
 
 export class DisallowedContentError extends Error {
   constructor(message: string) {
@@ -18,8 +19,12 @@ function guardPrompt(prompt: string) {
   }
 }
 
-function cleanPromptFlags(p: string): string {
-  return p.replace(/--\w+\s+[\w.:-]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 420);
+export function cleanPromptFlags(p: string): string {
+  return (p || '')
+    .replace(/--[a-zA-Z0-9_-]+(?:=[^\s]+|\s+(?!--)[\w.:/-]+)?/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 420);
 }
 
 async function enhancePrompt(prompt: string): Promise<string> {
@@ -29,71 +34,59 @@ async function enhancePrompt(prompt: string): Promise<string> {
         {
           role: 'user',
           content:
-            'Ниже запрос пользователя на картинку — возможно транслитом. ' +
-            'Пойми ТОЧНО, что он просит, и НЕ придумывай других объектов. ' +
-            'Добавь: photorealistic, highly detailed, sharp focus, natural lighting. ' +
-            'Верни ТОЛЬКО короткий детальный промпт НА АНГЛИЙСКОМ. Без кавычек.\n\n' +
+            'Ниже запрос пользователя на картинку (может быть на русском, армянском, английском или транслитом). ' +
+            'Переведи его смысл ТОЧНО на английский язык в виде промпта для Stable Diffusion / Flux, НЕ придумывай лишних объектов. ' +
+            'Добавь качественные теги: photorealistic, highly detailed, sharp focus, natural lighting. ' +
+            'Верни ТОЛЬКО короткий детальный промпт НА АНГЛИЙСКОМ без кавычек и пояснений.\n\n' +
             'Запрос: ' +
             prompt,
         },
       ],
       { fast: true }
     );
-    const cleaned = enhanced.replace(/^["']|["']$/g, '').trim();
+    const cleaned = cleanPromptFlags(enhanced.replace(/^["']|["']$/g, '').trim());
     if (cleaned && cleaned.length <= 500) return cleaned;
   } catch {
-    // fallback to original prompt
+    // fallback to original cleaned prompt
   }
   return prompt;
 }
 
-export async function generateImage(prompt: string, enhance = true) {
-  guardPrompt(prompt);
-  const cleanP = cleanPromptFlags(prompt);
-  const eng = cleanPromptFlags(enhance ? await enhancePrompt(cleanP) : cleanP);
+async function generateViaFal(falKey: string, engPrompt: string, originalPrompt: string) {
+  const r = await fetch('https://fal.run/fal-ai/flux-pro/v1.1', {
+    method: 'POST',
+    headers: {
+      Authorization: `Key ${falKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      prompt: engPrompt,
+      image_size: 'portrait_4_3',
+      safety_tolerance: '2',
+      output_format: 'jpeg',
+    }),
+    signal: AbortSignal.timeout(90000),
+  });
+  if (!r.ok) throw new Error(`FAL HTTP ${r.status}`);
+  const j = (await r.json()) as { images?: Array<{ url?: string }> };
+  const outUrl = j.images?.[0]?.url;
+  if (!outUrl) throw new Error('FAL: пустой URL изображения');
+  const imgResp = await fetch(outUrl, { signal: AbortSignal.timeout(60000) });
+  if (!imgResp.ok) throw new Error(`FAL image HTTP ${imgResp.status}`);
+  const buf = Buffer.from(await imgResp.arrayBuffer());
+  return {
+    prompt: originalPrompt,
+    enhanced: engPrompt,
+    url: outUrl,
+    image_b64: buf.toString('base64'),
+    mime: 'image/jpeg',
+    engine: 'flux-pro-1.1',
+  };
+}
 
-  const falKey = (process.env.FAL_KEY || '').trim();
-  if (falKey) {
-    try {
-      const r = await fetch('https://fal.run/fal-ai/flux-pro/v1.1', {
-        method: 'POST',
-        headers: {
-          Authorization: `Key ${falKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          prompt: eng,
-          image_size: 'portrait_4_3',
-          safety_tolerance: '2',
-          output_format: 'jpeg',
-        }),
-        signal: AbortSignal.timeout(90000),
-      });
-      if (r.ok) {
-        const j = (await r.json()) as { images?: Array<{ url?: string }> };
-        const outUrl = j.images?.[0]?.url;
-        if (outUrl) {
-          const imgResp = await fetch(outUrl, { signal: AbortSignal.timeout(60000) });
-          if (imgResp.ok) {
-            const buf = Buffer.from(await imgResp.arrayBuffer());
-            return {
-              prompt,
-              enhanced: eng,
-              url: outUrl,
-              image_b64: buf.toString('base64'),
-              mime: 'image/jpeg',
-              engine: 'flux-pro-1.1',
-            };
-          }
-        }
-      }
-    } catch {
-      // fall through to Pollinations
-    }
-  }
-
+async function generateViaPollinations(engPrompt: string, originalPrompt: string) {
   const seed = Math.floor(Math.random() * 1_000_000) + 1;
-  const q = encodeURIComponent(eng);
+  const q = encodeURIComponent(engPrompt);
   const url = `https://image.pollinations.ai/prompt/${q}?width=1024&height=1024&nologo=true&nofeed=true&enhance=true&seed=${seed}&model=flux`;
 
   const out: {
@@ -103,7 +96,7 @@ export async function generateImage(prompt: string, enhance = true) {
     image_b64?: string;
     mime?: string;
     engine?: string;
-  } = { prompt, enhanced: eng, url };
+  } = { prompt: originalPrompt, enhanced: engPrompt, url, engine: 'pollinations' };
 
   try {
     const resp = await fetch(url, {
@@ -116,19 +109,82 @@ export async function generateImage(prompt: string, enhance = true) {
       if (ct.startsWith('image/') && buf.length > 10_000) {
         out.image_b64 = buf.toString('base64');
         out.mime = ct.split(';')[0] || 'image/jpeg';
-        out.engine = 'pollinations';
       }
     }
   } catch {
-    // Return url fallback so browser can still attempt load
+    // Return URL fallback so browser can still attempt load
   }
 
   return out;
 }
 
+export async function generateImage(prompt: string, enhance = true) {
+  guardPrompt(prompt);
+  const cleanP = cleanPromptFlags(prompt);
+  const eng = cleanPromptFlags(enhance ? await enhancePrompt(cleanP) : cleanP);
+
+  // 1. Paid FAL_KEY if explicitly configured
+  const falKey = (process.env.FAL_KEY || '').trim();
+  if (falKey) {
+    try {
+      return await generateViaFal(falKey, eng, prompt);
+    } catch {
+      // fall through to local ComfyUI / Pollinations
+    }
+  }
+
+  // 2. Primary default: Local ComfyUI (:8188)
+  if (getImageEngine() !== 'pollinations') {
+    try {
+      const localRes = await comfyTxt2Img(eng);
+      return {
+        prompt,
+        enhanced: eng,
+        url: localRes.url,
+        image_b64: localRes.image_b64,
+        mime: localRes.mime,
+        engine: localRes.engine,
+        checkpoint: localRes.checkpoint,
+      };
+    } catch {
+      // ComfyUI (:8188) unavailable -> fall back to Pollinations
+    }
+  }
+
+  // 3. Last fallback: external Pollinations
+  return generateViaPollinations(eng, prompt);
+}
+
 export async function editImage(imageUrl: string, instruction: string) {
   guardPrompt(instruction);
-  let prompt = instruction;
+  const cleanInstr = cleanPromptFlags(instruction);
+  const falKey = (process.env.FAL_KEY || '').trim();
+
+  // Translate edit instruction into clean English Stable Diffusion prompt
+  const engInstruction = await enhancePrompt(cleanInstr);
+
+  // 1. Local ComfyUI Img2Img when FAL_KEY is not set and ComfyUI is primary
+  if (!falKey && getImageEngine() !== 'pollinations') {
+    try {
+      const edited = await comfyImg2Img(imageUrl, engInstruction);
+      return {
+        prompt: instruction,
+        enhanced: engInstruction,
+        instruction,
+        url: edited.url,
+        image_b64: edited.image_b64,
+        mime: edited.mime,
+        engine: edited.engine,
+        checkpoint: edited.checkpoint,
+        type: 'image',
+      };
+    } catch {
+      // fall back to vision-guided generation when ComfyUI :8188 is unavailable
+    }
+  }
+
+  // 2. Vision description fallback (for FAL_KEY or when ComfyUI is offline)
+  let prompt = engInstruction;
   try {
     prompt = await chat(
       [
@@ -140,7 +196,7 @@ export async function editImage(imageUrl: string, instruction: string) {
               text:
                 'Составь детальный промпт на английском для генерации отредактированной версии этого изображения. ' +
                 'Сохрани ключевые черты и композицию, примени изменение: ' +
-                instruction,
+                cleanInstr,
             },
             { type: 'image_url', image_url: { url: imageUrl } },
           ],
@@ -149,7 +205,7 @@ export async function editImage(imageUrl: string, instruction: string) {
       { vision: true, fast: true }
     );
   } catch {
-    prompt = instruction;
+    prompt = engInstruction;
   }
 
   const out = await generateImage(prompt, false);

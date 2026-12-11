@@ -350,13 +350,13 @@ function renderProviders(st) {
   });
   html += '</select><div style="margin-top:12px;"><button type="button" class="btn btn-gold btn-sm" onclick="saveVoice()">Сохранить голос</button></div></div>';
 
-  const ie = st.image_engine || 'pollinations';
+  const ie = st.image_engine || 'comfyui';
   html += '<div class="prov-box">'
     + '<div class="prov-top"><strong>Движок генерации изображений</strong></div>'
     + '<label class="field-label" for="imgEng">Движок</label>'
     + '<select id="imgEng" class="ayv-select">'
-    + '<option value="pollinations"' + (ie === 'pollinations' ? ' selected' : '') + '>Pollinations — быстро, без отдельного сервера</option>'
-    + '<option value="comfyui"' + (ie === 'comfyui' ? ' selected' : '') + '>ComfyUI — локально (автооткат при недоступности)</option>'
+    + '<option value="comfyui"' + (ie === 'comfyui' ? ' selected' : '') + '>ComfyUI — основной локальный (:8188, автооткат на Pollinations)</option>'
+    + '<option value="pollinations"' + (ie === 'pollinations' ? ' selected' : '') + '>Pollinations — внешний резерв</option>'
     + '</select><div style="margin-top:12px;"><button type="button" class="btn btn-gold btn-sm" onclick="saveImgEngine()">Сохранить движок</button></div></div>';
 
   $('provList').innerHTML = html;

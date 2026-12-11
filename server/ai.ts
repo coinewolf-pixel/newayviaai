@@ -1,5 +1,6 @@
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { getSetting, setSetting } from './database.ts';
+import { listReadyVoices } from './voice.ts';
 
 export const SYSTEM_PROMPT =
   'Ты — Ayvia AI, дружелюбный и честный помощник. ' +
@@ -113,20 +114,26 @@ const DEFAULT_STATE: AIState = {
   media: {},
   voice: 'irina',
   local_vision: '',
-  image_engine: 'pollinations',
+  image_engine: 'comfyui',
 };
 
 function loadState(): AIState {
   const saved = getSetting<Partial<AIState>>('providers_state');
   if (!saved || typeof saved !== 'object') return { ...DEFAULT_STATE };
-  return {
+  const loaded: AIState = {
     primary: saved.primary || 'gemini',
     providers: saved.providers || {},
     media: saved.media || {},
     voice: saved.voice || 'irina',
     local_vision: saved.local_vision || '',
-    image_engine: saved.image_engine || 'pollinations',
+    image_engine: saved.image_engine || 'comfyui',
   };
+  if (!getSetting<boolean>('migrated_comfyui_default')) {
+    loaded.image_engine = 'comfyui';
+    setSetting('migrated_comfyui_default', true);
+    setSetting('providers_state', loaded);
+  }
+  return loaded;
 }
 
 const state: AIState = loadState();
@@ -182,11 +189,11 @@ export function setLocalVision(m: string) {
 }
 
 export function getImageEngine(): string {
-  return state.image_engine || 'pollinations';
+  return state.image_engine || 'comfyui';
 }
 
 export function setImageEngine(eng: string) {
-  state.image_engine = eng === 'comfyui' ? 'comfyui' : 'pollinations';
+  state.image_engine = eng === 'pollinations' ? 'pollinations' : 'comfyui';
   saveState();
 }
 
@@ -247,9 +254,9 @@ export function providersStatus() {
     local_vision: state.local_vision,
     local_vision_models: ['moondream', 'llava', 'qwen2.5-vl'],
     voice: state.voice,
-    voices: ['irina', 'dmitri', 'ruslan', 'armenian'],
-    voices_ready: [],
-    image_engine: state.image_engine,
+    voices: ['irina', 'gor', 'amy', 'dmitri', 'ruslan'],
+    voices_ready: listReadyVoices(),
+    image_engine: state.image_engine || 'comfyui',
     providers: Object.entries(PROVIDERS).map(([id, def]) => ({
       id,
       label: def.label,

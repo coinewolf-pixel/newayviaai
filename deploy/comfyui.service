@@ -1,0 +1,15 @@
+[Unit]
+Description=ComfyUI Local Image Generation Server (CPU) for Ayvia AI
+After=network.target
+
+[Service]
+Type=simple
+User=ayvia
+WorkingDirectory=/home/ayvia/ayvia-ai/ComfyUI
+ExecStart=/home/ayvia/ayvia-ai/ComfyUI/venv/bin/python main.py --cpu --listen 127.0.0.1 --port 8188
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

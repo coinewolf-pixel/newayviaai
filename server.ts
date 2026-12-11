@@ -6,6 +6,7 @@ import {
   chat,
   chatStream,
   getConfig,
+  getVoice,
   setConfig,
   providersStatus,
   setProvider,
@@ -15,6 +16,7 @@ import {
   setImageEngine,
   type ChatMessage,
 } from './server/ai.ts';
+import { synthesizeSpeech } from './server/voice.ts';
 import {
   classifyIntent,
   extractUrl,
@@ -493,9 +495,22 @@ app.post('/ask_law', async (req: Request, res: Response) => {
   }
 });
 
-app.post('/tts', (_req: Request, res: Response) => {
-  // Browser SpeechSynthesis fallback in web/app.html engages cleanly on non-2xx
-  res.status(501).json({ detail: 'Серверный Piper TTS не установлен; используется голос браузера.' });
+app.post('/tts', async (req: Request, res: Response) => {
+  try {
+    const text = String(req.body?.text || '');
+    const out = await synthesizeSpeech(text, { preferredRuVoice: getVoice() });
+    if (out.ok && out.audio_b64) {
+      return res.json(out);
+    }
+    return res.status(501).json({
+      detail: 'Серверный Piper TTS не установлен; используется голос браузера.',
+      ...out,
+    });
+  } catch (err) {
+    return res.status(502).json({
+      detail: `ошибка озвучки: ${err instanceof Error ? err.message : String(err)}`,
+    });
+  }
 });
 
 // --- Memory & Dataset & GPU Pool ---
