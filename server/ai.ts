@@ -1,3 +1,4 @@
+import { execFileSync } from 'child_process';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { getSetting, setSetting } from './database.ts';
 import { listReadyVoices } from './voice.ts';
@@ -488,6 +489,16 @@ async function* callGeminiStream(
 
 
 
+
+function compressDataUrl(url: string): string {
+  if (!url.startsWith('data:image/')) return url;
+  try {
+    return execFileSync('python3', ['server/shrink_image.py'], { input: url, encoding: 'utf-8', maxBuffer: 50 * 1024 * 1024 }).trim();
+  } catch {
+    return url;
+  }
+}
+
 function trimVisionHistory(messages: ChatMessage[]): ChatMessage[] {
   let seenLastImage = false;
   const out: ChatMessage[] = [];
@@ -498,7 +509,12 @@ function trimVisionHistory(messages: ChatMessage[]): ChatMessage[] {
       if (hasImg) {
         if (!seenLastImage) {
           seenLastImage = true;
-          out.unshift(m);
+          const shrunk = m.content.map((x) =>
+            x?.type === 'image_url' && x.image_url?.url
+              ? { ...x, image_url: { url: compressDataUrl(x.image_url.url) } }
+              : x
+          );
+          out.unshift({ ...m, content: shrunk });
         } else {
           const txtOnly = m.content.filter((x) => x?.type === 'text').map((x) => x.text || '').join(' ');
           out.unshift({ role: m.role, content: txtOnly || '[Предыдущее фото]' });
