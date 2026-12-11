@@ -1,19 +1,19 @@
 import { chat } from './ai.ts';
 
 const RE_URL = /(?:https?:\/\/)?(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(?:\/[^\s]*)?/i;
-const RE_GITHUB = /\b(github|гитхаб|коммит|commit|пуш|push|репозитор|опубликуй в гит|publikuy)\b/i;
-const RE_CODE = /\b(zip|sajt|sayt|site|lending|landing|prilojen|veb|webapp|skript|script|programm|igr|bot)/i;
+const RE_GITHUB = /(?:^|[^\p{L}\p{N}_])(github|гитхаб|коммит|commit|пуш|push|репозитор|опубликуй в гит|publikuy)/iu;
+const RE_CODE = /(?:^|[^\p{L}\p{N}_])(zip|сайт|лендинг|веб-?приложен|веб-?сервис|скрипт|программ|игр[ауеы]|sajt|sayt|site|lending|landing|prilojen|veb|webapp|skript|script|programm|igr|bot)/iu;
 const RE_IMG =
-  /\b(narisu|kartink|foto|izobrajen|logotip|risunok|sazday|saazday|sdelay|delay|delai|dely|narisuy|нарисуй|создай|картинк|generiuy|generiruy|generir|genereir|sgen|naris)|\bart\b|\bfoto\b/i;
+  /(?:^|[^\p{L}\p{N}_])(narisu|kartink|izobrajen|logotip|risunok|narisuy|нарисуй|картинк|изображен|логотип|рисунок|generir\w*\s+(?:kart|izobra|foto|art)|сгенерируй\s+(?:карт|изображ|фото|арт|лого)|art|foto|фото)(?:$|[^\p{L}\p{N}_]|(?=\w))/iu;
 const RE_SEARCH =
-  /\b(naydi|naidi|najdi|poisk|poishi|poisch|zagugli|gugli|pogugli|novosti|pogoda)\b|\bkurs\b|найди|найти|поищ|погугл|поиск|новост|погода|в интернете|курс доллара/i;
-const RE_SLIDES = /\b(prezentac|slayd|slide|презентац|слайд)/i;
+  /(?:^|[^\p{L}\p{N}_])(naydi|naidi|najdi|poisk|poishi|poisch|zagugli|gugli|pogugli|novosti|pogoda|kurs|найди|найти|поищ|погугл|поиск|новост|погод|в интернете|курс доллара)/iu;
+const RE_SLIDES = /(?:^|[^\p{L}\p{N}_])(prezentac|slayd|slide|презентац|слайд)/iu;
 const RE_BIG =
-  /\b(crm|erp|saas|bot|бот|sistem|систем|platform|платформ|marketplace|magazin|магазин|soc|соцсет|dashboard|panel|панел|prilojen|приложен|servis|сервис)/i;
+  /(?:^|[^\p{L}\p{N}_])(crm|erp|saas|bot|бот|sistem|систем|platform|платформ|marketplace|magazin|магазин|soc|соцсет|dashboard|panel|панел|prilojen|приложен|servis|сервис)/iu;
 const RE_BUILD =
-  /\b(sobery|собери|soberi|sdelay variant|делай|build|generiruy|генери|variant|вариант|go)\b/i;
+  /(?:^|[^\p{L}\p{N}_])(sobery|собери|soberi|sdelay variant|делай|build|generiruy|генери|variant|вариант)/iu;
 const RE_MOBILE =
-  /\b(android|ios|apk|ipa|flutter|react native|mobile app|мобильн\w+ приложен|приложен\w+ (?:для|на|под) (?:андроид|айфон|телефон|android|ios)|pwa)\b/i;
+  /(?:^|[^\p{L}\p{N}_])(android|ios|apk|ipa|flutter|react native|mobile app|мобильн\p{L}+\s+приложен|приложен\p{L}+\s+(?:для|на|под)\s+(?:андроид|айфон|телефон|android|ios)|pwa)(?:$|[^\p{L}\p{N}_])/iu;
 const RE_LEARN =
   /(?:изучи|выучи|исследуй|проанализируй|узнай всё|самообучись)\s+(?:в\s+интернете|тему|про|о)?/i;
 
@@ -49,8 +49,8 @@ export async function classifyIntent(text: string): Promise<string> {
   if (extractUrl(t)) return 'browse';
   if (RE_GITHUB.test(low)) return 'github';
   if (low.includes('zip')) return 'code';
-  if (RE_IMG.test(low)) return 'image';
   if (RE_SLIDES.test(low)) return 'slides';
+  if (RE_IMG.test(low)) return 'image';
   if (RE_SEARCH.test(low)) return 'search';
   if (RE_CODE.test(low) || isBuildCmd(low) || isBigProject(low)) return 'code';
 

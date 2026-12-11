@@ -4,6 +4,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import {
   chat,
+  chatStream,
   getConfig,
   setConfig,
   providersStatus,
@@ -54,6 +55,7 @@ import {
   listAgentActivity,
   listMemory,
 } from './server/database.ts';
+import { appendUserChatTurn, authRouter, getAuthUser } from './server/auth.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(__dirname, 'web');
@@ -61,12 +63,31 @@ const WEB_DIR = path.resolve(__dirname, 'web');
 const app = express();
 app.use(express.json({ limit: '25mb' }));
 
-// CORS headers matching original FastAPI server
-app.use((_req, res, next) => {
-  res.header('Access-Control-Allow-Origin', '*');
-  res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
-  res.header('Access-Control-Allow-Headers', '*');
-  if (_req.method === 'OPTIONS') {
+// CORS headers: strict same-origin credentials on /auth and /chats, open on public endpoints
+app.use((req, res, next) => {
+  const isPrivateRoute = req.path.startsWith('/auth') || req.path.startsWith('/chats');
+  if (isPrivateRoute) {
+    const origin = req.headers.origin;
+    const host = (req.get('x-forwarded-host') || req.get('host') || '').split(',')[0].trim().toLowerCase();
+    if (origin && host) {
+      try {
+        if (new URL(origin).host.toLowerCase() === host) {
+          res.header('Access-Control-Allow-Origin', origin);
+          res.header('Vary', 'Origin');
+          res.header('Access-Control-Allow-Credentials', 'true');
+        }
+      } catch {
+        // ignore invalid Origin
+      }
+    }
+    res.header('Access-Control-Allow-Methods', 'GET,POST,DELETE,OPTIONS');
+    res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  } else {
+    res.header('Access-Control-Allow-Origin', '*');
+    res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+    res.header('Access-Control-Allow-Headers', '*');
+  }
+  if (req.method === 'OPTIONS') {
     return res.sendStatus(204);
   }
   next();
@@ -119,14 +140,25 @@ app.get('/health', (_req, res) => {
   res.json({ service: 'Ayvia AI Pro', status: 'ok' });
 });
 
+// --- Auth & Cloud Chat Sync ---
+app.use(authRouter);
+
 // --- Chat & Smart Assistant ---
 app.post('/chat', async (req: Request, res: Response) => {
   try {
     const messages = (req.body?.messages || []) as ChatMessage[];
-    const servedBy = req.body?.served_by as string | undefined;
+    const authUser = getAuthUser(req);
+    const servedBy = (req.body?.served_by as string | undefined) || authUser?.wallet_id;
     const vision = hasImage(messages);
     const answer = (await chat(messages, { vision })) || '(модель вернула пустой ответ)';
     creditWork(servedBy, 'inference', 1.0, 'обслужил /chat');
+    if (authUser && req.body?.session_id) {
+      const promptMsg = [...messages].reverse().find((m) => m.role === 'user');
+      const title = lastUserText(messages).slice(0, 44) || 'Диалог';
+      if (promptMsg) {
+        appendUserChatTurn(authUser.id, String(req.body.session_id), title, promptMsg.content, answer);
+      }
+    }
     res.json({ answer, ok: true });
   } catch (err) {
     res.status(502).json({
@@ -135,9 +167,81 @@ app.post('/chat', async (req: Request, res: Response) => {
   }
 });
 
+app.post('/chat/stream', async (req: Request, res: Response) => {
+  const messages = (req.body?.messages || []) as ChatMessage[];
+  const authUser = getAuthUser(req);
+  const servedBy = (req.body?.served_by as string | undefined) || authUser?.wallet_id;
+  const sessionId = req.body?.session_id ? String(req.body.session_id) : undefined;
+  const mode = String(req.body?.mode || 'auto');
+  const vision = hasImage(messages);
+  const text = lastUserText(messages);
+
+  res.status(200);
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  if (typeof res.flushHeaders === 'function') {
+    res.flushHeaders();
+  }
+
+  let closed = false;
+  res.on('close', () => {
+    if (!res.writableFinished) closed = true;
+  });
+
+  const sendEvent = (payload: Record<string, unknown>) => {
+    if (closed || res.writableEnded) return;
+    res.write(`data: ${JSON.stringify(payload)}\n\n`);
+  };
+
+  try {
+    if (mode !== 'chat' && !vision) {
+      if (isLearnRequest(text) || isMobileRequest(text)) {
+        sendEvent({ redirect: 'json' });
+        return res.end();
+      }
+      const intent = await classifyIntent(text);
+      if (intent !== 'chat') {
+        sendEvent({ redirect: 'json' });
+        return res.end();
+      }
+    }
+
+    let fullText = '';
+    for await (const chunk of chatStream(messages, { vision })) {
+      if (closed) break;
+      if (!chunk) continue;
+      fullText += chunk;
+      sendEvent({ chunk });
+    }
+
+    if (!closed) {
+      const cleanFull = fullText.trim() || '(модель вернула пустой ответ)';
+      creditWork(servedBy, 'inference', 1.0, 'стрим /chat/stream');
+      if (authUser && sessionId) {
+        const promptMsg = [...messages].reverse().find((m) => m.role === 'user');
+        if (promptMsg) {
+          appendUserChatTurn(authUser.id, sessionId, text.slice(0, 44) || 'Диалог', promptMsg.content, cleanFull);
+        }
+      }
+      sendEvent({ done: true, full_text: cleanFull });
+      res.end();
+    }
+  } catch (err) {
+    if (!closed) {
+      sendEvent({
+        error: `ошибка модели: ${err instanceof Error ? err.message : String(err)}`,
+      });
+      res.end();
+    }
+  }
+});
+
 app.post('/assistant', async (req: Request, res: Response) => {
   const messages = (req.body?.messages || []) as ChatMessage[];
-  const servedBy = req.body?.served_by as string | undefined;
+  const authUser = getAuthUser(req);
+  const servedBy = (req.body?.served_by as string | undefined) || authUser?.wallet_id;
   const text = lastUserText(messages);
 
   if (hasImage(messages)) {
@@ -238,9 +342,11 @@ app.post('/assistant', async (req: Request, res: Response) => {
 app.post('/code_task', async (req: Request, res: Response) => {
   try {
     const task = String(req.body?.task || '');
+    const authUser = getAuthUser(req);
+    const servedBy = (req.body?.served_by as string | undefined) || authUser?.wallet_id;
     const isMobile = isMobileRequest(task);
     const out = await buildZip(task, undefined, isMobile);
-    creditWork(req.body?.served_by, isMobile ? 'mobile' : 'code', isMobile ? 3.0 : 2.0, 'собрал проект (zip)');
+    creditWork(servedBy, isMobile ? 'mobile' : 'code', isMobile ? 3.0 : 2.0, 'собрал проект (zip)');
     res.json(out);
   } catch (err) {
     res.status(502).json({
@@ -277,8 +383,10 @@ app.get(/^\/preview\/([^/]+)(?:\/(.*))?$/, (req: Request, res: Response) => {
 
 app.post('/learn/topic', async (req: Request, res: Response) => {
   try {
+    const authUser = getAuthUser(req);
+    const servedBy = (req.body?.served_by as string | undefined) || authUser?.wallet_id;
     const rep = await learnTopic(String(req.body?.topic || ''));
-    creditWork(req.body?.served_by, 'learn', 2.0, 'самообучение из интернета');
+    creditWork(servedBy, 'learn', 2.0, 'самообучение из интернета');
     res.json(rep);
   } catch (err) {
     res.status(502).json({
@@ -289,8 +397,10 @@ app.post('/learn/topic', async (req: Request, res: Response) => {
 
 app.post('/image', async (req: Request, res: Response) => {
   try {
+    const authUser = getAuthUser(req);
+    const servedBy = (req.body?.served_by as string | undefined) || authUser?.wallet_id;
     const out = await generateImage(String(req.body?.prompt || ''));
-    creditWork(req.body?.served_by, 'image', 1.0, 'нарисовал картинку');
+    creditWork(servedBy, 'image', 1.0, 'нарисовал картинку');
     res.json(out);
   } catch (err) {
     if (err instanceof DisallowedContentError) {
@@ -304,8 +414,10 @@ app.post('/image', async (req: Request, res: Response) => {
 
 app.post('/edit', async (req: Request, res: Response) => {
   try {
+    const authUser = getAuthUser(req);
+    const servedBy = (req.body?.served_by as string | undefined) || authUser?.wallet_id;
     const out = await editImage(String(req.body?.image || ''), String(req.body?.instruction || ''));
-    creditWork(req.body?.served_by, 'edit', 2.0, 'изменил картинку');
+    creditWork(servedBy, 'edit', 2.0, 'изменил картинку');
     res.json(out);
   } catch (err) {
     if (err instanceof DisallowedContentError) {
@@ -319,8 +431,10 @@ app.post('/edit', async (req: Request, res: Response) => {
 
 app.post('/search', async (req: Request, res: Response) => {
   try {
+    const authUser = getAuthUser(req);
+    const servedBy = (req.body?.served_by as string | undefined) || authUser?.wallet_id;
     const out = await answerWeb(String(req.body?.query || ''));
-    creditWork(req.body?.served_by, 'search', 1.0, 'поиск в интернете');
+    creditWork(servedBy, 'search', 1.0, 'поиск в интернете');
     res.json(out);
   } catch (err) {
     res.status(502).json({
@@ -331,8 +445,10 @@ app.post('/search', async (req: Request, res: Response) => {
 
 app.post('/slides', async (req: Request, res: Response) => {
   try {
+    const authUser = getAuthUser(req);
+    const servedBy = (req.body?.served_by as string | undefined) || authUser?.wallet_id;
     const out = await makeSlides(String(req.body?.topic || ''));
-    creditWork(req.body?.served_by, 'slides', 2.0, 'сделал презентацию');
+    creditWork(servedBy, 'slides', 2.0, 'сделал презентацию');
     res.json(out);
   } catch (err) {
     res.status(502).json({

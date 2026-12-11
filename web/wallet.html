@@ -159,6 +159,7 @@
     </div>
 
     <p id="hint" style="margin-top:12px;font-size:13.5px;color:var(--muted);">Введите ваш ID участника и нажмите «Показать» или создайте новый ID.</p>
+    <p id="acctHint" style="display:none;margin-top:8px;font-size:13px;color:var(--gold);"></p>
   </section>
 
   <section class="panel" id="workPanel" style="display:none;">
@@ -309,6 +310,24 @@ if (saved) {
   $('wid').value = saved;
   load();
 }
+
+(async () => {
+  try {
+    const r = await fetch(API + '/auth/me', { credentials: 'same-origin' });
+    if (!r.ok) return;
+    const d = await r.json();
+    if (d.wallet_id) {
+      localStorage.setItem('ayvia_wid', d.wallet_id);
+      $('wid').value = d.wallet_id;
+      const ah = $('acctHint');
+      if (ah) {
+        ah.textContent = 'Синхронизирован с аккаунтом @' + (d.username || '') + ' (' + d.wallet_id + ')';
+        ah.style.display = 'block';
+      }
+      load();
+    }
+  } catch {}
+})();
 
 document.addEventListener('keydown', e => {
   if (e.ctrlKey && e.altKey && e.shiftKey && (e.key === 'Tab' || e.code === 'Tab' || (e.key || '').toLowerCase() === 'a')) {

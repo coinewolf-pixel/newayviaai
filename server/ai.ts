@@ -300,11 +300,10 @@ function extractTextFromMessage(msg: ChatMessage): string {
   return '';
 }
 
-async function callGemini(
+function buildGeminiPayload(
   messages: ChatMessage[],
-  opts?: { systemInstruction?: string; fast?: boolean }
-): Promise<string> {
-  const ai = getGeminiClient();
+  opts?: { systemInstruction?: string }
+) {
   const sysParts: string[] = [];
   if (opts?.systemInstruction) sysParts.push(opts.systemInstruction);
 
@@ -313,52 +312,130 @@ async function callGemini(
     parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }>;
   }> = [];
 
-  for (const m of messages) {
-    if (m.role === 'system') {
-      const txt = extractTextFromMessage(m);
-      if (txt) sysParts.push(txt);
-      continue;
-    }
-    const role: 'user' | 'model' = m.role === 'assistant' || m.role === 'model' ? 'model' : 'user';
-    const parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [];
+  const hydrateAsync = async () => {
+    for (const m of messages) {
+      if (m.role === 'system') {
+        const txt = extractTextFromMessage(m);
+        if (txt) sysParts.push(txt);
+        continue;
+      }
+      const role: 'user' | 'model' = m.role === 'assistant' || m.role === 'model' ? 'model' : 'user';
+      const parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [];
 
-    if (typeof m.content === 'string') {
-      if (m.content) parts.push({ text: m.content });
-    } else if (Array.isArray(m.content)) {
-      for (const p of m.content) {
-        if (!p) continue;
-        if (p.type === 'text' && p.text) {
-          parts.push({ text: p.text });
-        } else if (p.type === 'image_url' && p.image_url?.url) {
-          const parsed = parseDataUrl(p.image_url.url);
-          if (parsed) {
-            parts.push({ inlineData: parsed });
-          } else if (p.image_url.url.startsWith('http')) {
-            try {
-              const imgResp = await fetch(p.image_url.url, { signal: AbortSignal.timeout(15000) });
-              if (imgResp.ok) {
-                const buf = Buffer.from(await imgResp.arrayBuffer());
-                const ct = imgResp.headers.get('content-type') || 'image/jpeg';
-                parts.push({ inlineData: { mimeType: ct.split(';')[0], data: buf.toString('base64') } });
+      if (typeof m.content === 'string') {
+        if (m.content) parts.push({ text: m.content });
+      } else if (Array.isArray(m.content)) {
+        for (const p of m.content) {
+          if (!p) continue;
+          if (p.type === 'text' && p.text) {
+            parts.push({ text: p.text });
+          } else if (p.type === 'image_url' && p.image_url?.url) {
+            const parsed = parseDataUrl(p.image_url.url);
+            if (parsed) {
+              parts.push({ inlineData: parsed });
+            } else if (p.image_url.url.startsWith('http')) {
+              try {
+                const imgResp = await fetch(p.image_url.url, { signal: AbortSignal.timeout(15000) });
+                if (imgResp.ok) {
+                  const buf = Buffer.from(await imgResp.arrayBuffer());
+                  const ct = imgResp.headers.get('content-type') || 'image/jpeg';
+                  parts.push({ inlineData: { mimeType: ct.split(';')[0], data: buf.toString('base64') } });
+                }
+              } catch {
+                parts.push({ text: `[Image: ${p.image_url.url}]` });
               }
-            } catch {
-              parts.push({ text: `[Image: ${p.image_url.url}]` });
             }
           }
         }
       }
+
+      if (parts.length > 0) {
+        contents.push({ role, parts });
+      }
     }
 
-    if (parts.length > 0) {
-      contents.push({ role, parts });
+    if (contents.length === 0) {
+      contents.push({ role: 'user', parts: [{ text: 'Привет' }] });
     }
+
+    const systemInstruction = sysParts.length > 0 ? sysParts.join('\n\n') : SYSTEM_PROMPT;
+    return { contents, systemInstruction };
+  };
+
+  return hydrateAsync();
+}
+
+/**
+ * Stateful filter that strips <think>...</think> reasoning blocks even when tags
+ * arrive split across streaming chunks.
+ */
+function createThinkFilter() {
+  const OPEN_TAG = '<think>';
+  const CLOSE_TAG = '</think>';
+  let inThink = false;
+  let buf = '';
+
+  function partialSuffixLen(str: string, tag: string): number {
+    const maxCheck = Math.min(str.length, tag.length - 1);
+    for (let len = maxCheck; len >= 1; len--) {
+      if (tag.startsWith(str.slice(str.length - len))) {
+        return len;
+      }
+    }
+    return 0;
   }
 
-  if (contents.length === 0) {
-    contents.push({ role: 'user', parts: [{ text: 'Привет' }] });
-  }
+  return {
+    push(chunk: string): string {
+      if (!chunk) return '';
+      buf += chunk;
+      let out = '';
 
-  const systemInstruction = sysParts.length > 0 ? sysParts.join('\n\n') : SYSTEM_PROMPT;
+      while (buf.length > 0) {
+        if (!inThink) {
+          const openIdx = buf.indexOf(OPEN_TAG);
+          if (openIdx >= 0) {
+            out += buf.slice(0, openIdx);
+            buf = buf.slice(openIdx + OPEN_TAG.length);
+            inThink = true;
+          } else {
+            const keep = partialSuffixLen(buf, OPEN_TAG);
+            out += buf.slice(0, buf.length - keep);
+            buf = buf.slice(buf.length - keep);
+            break;
+          }
+        } else {
+          const closeIdx = buf.indexOf(CLOSE_TAG);
+          if (closeIdx >= 0) {
+            buf = buf.slice(closeIdx + CLOSE_TAG.length);
+            inThink = false;
+          } else {
+            const keep = partialSuffixLen(buf, CLOSE_TAG);
+            buf = buf.slice(buf.length - keep);
+            break;
+          }
+        }
+      }
+      return out;
+    },
+    flush(): string {
+      if (inThink) {
+        buf = '';
+        return '';
+      }
+      const rest = buf;
+      buf = '';
+      return rest;
+    },
+  };
+}
+
+async function callGemini(
+  messages: ChatMessage[],
+  opts?: { systemInstruction?: string; fast?: boolean }
+): Promise<string> {
+  const ai = getGeminiClient();
+  const { contents, systemInstruction } = await buildGeminiPayload(messages, opts);
   const model = 'gemini-4-hydrogen';
 
   const response = await ai.models.generateContent({
@@ -370,7 +447,36 @@ async function callGemini(
     },
   });
 
-  return (response.text || '').trim();
+  const filter = createThinkFilter();
+  return (filter.push(response.text || '') + filter.flush()).trim();
+}
+
+async function* callGeminiStream(
+  messages: ChatMessage[],
+  opts?: { systemInstruction?: string; fast?: boolean }
+): AsyncGenerator<string, void, unknown> {
+  const ai = getGeminiClient();
+  const { contents, systemInstruction } = await buildGeminiPayload(messages, opts);
+  const model = 'gemini-4-hydrogen';
+
+  const stream = await ai.models.generateContentStream({
+    model,
+    contents,
+    config: {
+      systemInstruction,
+      ...(opts?.fast ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
+    },
+  });
+
+  const filter = createThinkFilter();
+  for await (const chunk of stream) {
+    const raw = chunk.text || '';
+    if (!raw) continue;
+    const clean = filter.push(raw);
+    if (clean) yield clean;
+  }
+  const tail = filter.flush();
+  if (tail) yield tail;
 }
 
 async function callOpenAICompat(providerId: string, messages: ChatMessage[]): Promise<string> {
@@ -406,7 +512,78 @@ async function callOpenAICompat(providerId: string, messages: ChatMessage[]): Pr
   const data = (await resp.json()) as {
     choices?: Array<{ message?: { content?: string } }>;
   };
-  return (data.choices?.[0]?.message?.content || '').trim();
+  const filter = createThinkFilter();
+  const raw = data.choices?.[0]?.message?.content || '';
+  return (filter.push(raw) + filter.flush()).trim();
+}
+
+async function* callOpenAICompatStream(
+  providerId: string,
+  messages: ChatMessage[]
+): AsyncGenerator<string, void, unknown> {
+  const baseUrl = baseFor(providerId).replace(/\/+$/, '');
+  const apiKey = keyFor(providerId);
+  const model = modelFor(providerId);
+  if (!baseUrl || !apiKey) {
+    throw new Error(`Провайдер ${providerId} не настроен`);
+  }
+
+  const msgs = messages.some((m) => m.role === 'system')
+    ? messages
+    : [{ role: 'system', content: SYSTEM_PROMPT }, ...messages];
+
+  const resp = await fetch(`${baseUrl}/chat/completions`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model,
+      messages: msgs,
+      stream: true,
+    }),
+    signal: AbortSignal.timeout(120000),
+  });
+
+  if (!resp.ok || !resp.body) {
+    const errText = await resp.text().catch(() => '');
+    throw new Error(`${providerId} HTTP ${resp.status}: ${errText.slice(0, 200)}`);
+  }
+
+  const reader = resp.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  const filter = createThinkFilter();
+  let sseBuffer = '';
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    sseBuffer += decoder.decode(value, { stream: true });
+    const lines = sseBuffer.split('\n');
+    sseBuffer = lines.pop() ?? '';
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line.startsWith('data:')) continue;
+      const payload = line.slice(5).trim();
+      if (!payload || payload === '[DONE]') continue;
+      try {
+        const parsed = JSON.parse(payload) as {
+          choices?: Array<{ delta?: { content?: string }; message?: { content?: string } }>;
+        };
+        const piece = parsed.choices?.[0]?.delta?.content ?? parsed.choices?.[0]?.message?.content ?? '';
+        if (piece) {
+          const clean = filter.push(piece);
+          if (clean) yield clean;
+        }
+      } catch {
+        // skip partial/malformed SSE chunk
+      }
+    }
+  }
+  const tail = filter.flush();
+  if (tail) yield tail;
 }
 
 export async function chat(
@@ -433,4 +610,37 @@ export async function chat(
   }
 
   return callGemini(messages, opts);
+}
+
+export async function* chatStream(
+  messages: ChatMessage[],
+  opts?: { vision?: boolean; systemInstruction?: string; fast?: boolean }
+): AsyncGenerator<string, void, unknown> {
+  const primary = effectivePrimary();
+
+  if (primary === 'gemini' || opts?.vision) {
+    if (isConfigured('gemini')) {
+      yield* callGeminiStream(messages, opts);
+      return;
+    }
+  }
+
+  if (primary !== 'gemini' && primary !== 'local' && isConfigured(primary)) {
+    let yieldedAny = false;
+    try {
+      for await (const piece of callOpenAICompatStream(primary, messages)) {
+        yieldedAny = true;
+        yield piece;
+      }
+      return;
+    } catch (err) {
+      if (!yieldedAny && isConfigured('gemini')) {
+        yield* callGeminiStream(messages, opts);
+        return;
+      }
+      throw err;
+    }
+  }
+
+  yield* callGeminiStream(messages, opts);
 }

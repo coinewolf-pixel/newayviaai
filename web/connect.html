@@ -168,6 +168,7 @@
             <input id="widInput" class="ayv-input" style="flex:1;min-width:180px;" placeholder="Ваш ID участника" oninput="updateCmd()">
             <button type="button" class="btn btn-ghost btn-sm" onclick="genId()">Создать ID</button>
           </div>
+          <div id="acctWidNote" style="display:none;margin-top:8px;font-size:12.5px;color:var(--gold);"></div>
           <div class="mode-tabs">
             <button type="button" class="mode-chip on" data-mode="training" onclick="setMode('training', this)">GPU — обучение</button>
             <button type="button" class="mode-chip" data-mode="validation" onclick="setMode('validation', this)">CPU — проверка</button>
@@ -323,6 +324,24 @@ async function loadNodes() {
 updateCmd();
 loadNodes();
 setInterval(loadNodes, 15000);
+
+(async () => {
+  try {
+    const r = await fetch('/auth/me', { credentials: 'same-origin' });
+    if (!r.ok) return;
+    const d = await r.json();
+    if (d.wallet_id) {
+      widInput.value = d.wallet_id;
+      localStorage.setItem('ayvia_wid', d.wallet_id);
+      updateCmd();
+      const note = document.getElementById('acctWidNote');
+      if (note) {
+        note.textContent = 'Подставлен ID кошелька вашего аккаунта @' + (d.username || '') + ' (' + d.wallet_id + ')';
+        note.style.display = 'block';
+      }
+    }
+  } catch {}
+})();
 
 document.addEventListener('keydown', e => {
   if (e.ctrlKey && e.altKey && e.shiftKey && (e.key === 'Tab' || e.code === 'Tab' || (e.key || '').toLowerCase() === 'a')) {
