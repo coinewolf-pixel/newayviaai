@@ -17,6 +17,7 @@ import {
   type ChatMessage,
 } from './server/ai.ts';
 import { synthesizeSpeech } from './server/voice.ts';
+import { BOT_TEAM, handleVisionMediaBot } from './server/agents_hub.ts';
 import {
   classifyIntent,
   extractUrl,
@@ -142,6 +143,10 @@ app.get('/health', (_req, res) => {
   res.json({ service: 'Ayvia AI Pro', status: 'ok' });
 });
 
+app.get('/agents/list', (_req, res) => {
+  res.json({ ok: true, agents: Object.values(BOT_TEAM) });
+});
+
 // --- Auth & Cloud Chat Sync ---
 app.use(authRouter);
 
@@ -248,11 +253,16 @@ app.post('/assistant', async (req: Request, res: Response) => {
 
   if (hasImage(messages)) {
     try {
-      const answer = await chat(messages, { vision: true });
-      return res.json({ type: 'chat', answer });
+      const vRes = await handleVisionMediaBot(messages, text);
+      if (vRes.mode === 'image_edit' && vRes.imageResult) {
+        creditWork(servedBy, 'image_edit', 1.5, 'VisionMediaBot: редактирование/раскраска фото');
+        return res.json({ ...vRes.imageResult, bot: vRes.bot });
+      }
+      creditWork(servedBy, 'vision', 1.0, 'VisionMediaBot: анализ фото');
+      return res.json({ type: 'chat', answer: vRes.answer, bot: vRes.bot });
     } catch (err) {
       return res.status(502).json({
-        detail: `ошибка модели: ${err instanceof Error ? err.message : String(err)}`,
+        detail: `ошибка VisionMediaBot: ${err instanceof Error ? err.message : String(err)}`,
       });
     }
   }
