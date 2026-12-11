@@ -522,6 +522,7 @@ async function callOpenAICompat(providerId: string, messages: ChatMessage[], vis
     body: JSON.stringify({
       model,
       messages: msgs,
+      max_tokens: 4096,
     }),
     signal: AbortSignal.timeout(300000),
   });
@@ -566,7 +567,7 @@ async function* callOpenAICompatStream(
     body: JSON.stringify({
       model,
       messages: msgs,
-      stream: true,
+      stream: true, max_tokens: 4096,
     }),
     signal: AbortSignal.timeout(300000),
   });

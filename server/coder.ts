@@ -136,6 +136,15 @@ export async function buildZip(
   for (const f of files) {
     const safe = f.path.replace(/^\/+/, '').replace(/\.\./g, '_');
     zip.file(`${project}/${safe}`, f.content);
+    if (!fallback) {
+      zip.file(`${project}/cloudflare_dist/${safe}`, f.content);
+    }
+  }
+  if (!fallback) {
+    zip.file(
+      `${project}/cloudflare_dist/_headers`,
+      "/*\n  X-Frame-Options: SAMEORIGIN\n  X-Content-Type-Options: nosniff\n  Cache-Control: public, max-age=3600\n"
+    );
   }
   const zipB64 = await zip.generateAsync({ type: 'base64', compression: 'DEFLATE' });
 
