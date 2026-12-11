@@ -14,7 +14,10 @@ function loadWorkspace(): WorkspaceState | null {
   try {
     if (fs.existsSync(ACTIVE_WS_FILE)) {
       const data = JSON.parse(fs.readFileSync(ACTIVE_WS_FILE, 'utf-8')) as WorkspaceState;
-      if (data && Array.isArray(data.files) && data.files.length > 0) return data;
+      const ageMs = Date.now() - (data.updatedAt || 0);
+      if (data && Array.isArray(data.files) && data.files.length > 0 && ageMs < 2 * 60 * 60 * 1000) {
+        return data;
+      }
     }
   } catch {}
   return null;
@@ -86,7 +89,7 @@ function parseMarkerFiles(raw: string): { project: string; note: string; files: 
     if (cur.name) files.push({ path: cur.name, content: content + '\n' });
   }
   if (files.length === 0) {
-    const fenceRe = /```(html|css|js|javascript|ts|tsx|py|python|json)\s*\n([\s\(\S\)]*?)```/gi;
+    const fenceRe = /```(html|css|js|javascript|ts|tsx|py|python|json)\s*\n([\s\S]*?)```/gi;
     let fm: RegExpExecArray | null;
     let idx = 1;
     while ((fm = fenceRe.exec(raw)) !== null) {
@@ -135,9 +138,21 @@ export async function buildZip(task: string, context?: ChatMessage[], isMobile =
   if (/(новый проект|сбрось проект|очисти проект|начни заново|new project|reset project)/i.test(qLower)) {
     clearWorkspace();
   }
+  const isZipExportCmd = /(дай|day|daj|скачать|skachat|собери|soberi|выдай|финальный|итоговый|готовый).*(zip|зип|архив|arxiv|проект|praekt|fayl|файл)/i.test(qLower) && qLower.length < 80;
+  const lastAssistantMsg = [...(context || [])].reverse().find(m => m.role === 'assistant' && typeof m.content === 'string' && m.content.includes('```'));
+
+  if (isZipExportCmd && lastAssistantMsg) {
+    const fromChat = parseMarkerFiles(String(lastAssistantMsg.content));
+    if (fromChat.files.length > 0) {
+      const projName = sanitizeProjectName(fromChat.project !== 'ayvia-saas' ? fromChat.project : 'ayvia-project');
+      saveWorkspace({ project: projName, note: fromChat.note, files: fromChat.files, updatedAt: Date.now() });
+      return packProjectZip(projName, `Собран архив текущего проекта из чата (${fromChat.files.length} файлов).`, fromChat.files, isMobile);
+    }
+  }
+
   const existingWs = loadWorkspace();
-  if (existingWs && /(дай|скачать|собери|выдай|финальный|итоговый|готовый).*(zip|архив|проект)/i.test(qLower) && qLower.length < 70) {
-    return packProjectZip(existingWs.project, `Финальный архив проекта «${existingWs.project}» (${existingWs.files.length} файлов).`, existingWs.files, isMobile);
+  if (existingWs && isZipExportCmd) {
+    return packProjectZip(existingWs.project, `Финальный архив текущего проекта «${existingWs.project}» (${existingWs.files.length} файлов).`, existingWs.files, isMobile);
   }
   const isIncremental = Boolean(existingWs) && /(добавь|доработай|обнови|измени|улучши|встрой|сделай ещё|шаг 2|шаг 3|шаг 4|бэкенд|backend|канбан|kanban|график|оплат|тариф)/i.test(qLower);
 
