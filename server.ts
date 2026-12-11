@@ -1,0 +1,576 @@
+import 'dotenv/config';
+import express, { type Request, type Response } from 'express';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import {
+  chat,
+  getConfig,
+  setConfig,
+  providersStatus,
+  setProvider,
+  setPrimary,
+  setVoice,
+  setLocalVision,
+  setImageEngine,
+  type ChatMessage,
+} from './server/ai.ts';
+import {
+  classifyIntent,
+  extractUrl,
+  isBigProject,
+  isBuildCmd,
+  isLearnRequest,
+  isMobileRequest,
+} from './server/router.ts';
+import { buildZip, proposeProject } from './server/coder.ts';
+import { DisallowedContentError, editImage, generateImage, makeSlides } from './server/media.ts';
+import { answerFromUrl, answerWeb, askConstitution, fetchPage, learnTopic } from './server/web.ts';
+import {
+  agentState,
+  getAgentScreen,
+  manualBack,
+  manualClick,
+  manualClose,
+  manualOpen,
+  manualScroll,
+  manualType,
+  runVisualAgent,
+  startAutoAgent,
+} from './server/agent.ts';
+import {
+  creditWork,
+  getBalance,
+  getLedger,
+  getStats,
+  gpuNodes,
+  readPreviewFile,
+} from './server/store.ts';
+import {
+  addDatasetEntry,
+  countAgentActivity,
+  countDataset,
+  countMemory,
+  getDatasetBatch,
+  listAgentActivity,
+  listMemory,
+} from './server/database.ts';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const WEB_DIR = path.resolve(__dirname, 'web');
+
+const app = express();
+app.use(express.json({ limit: '25mb' }));
+
+// CORS headers matching original FastAPI server
+app.use((_req, res, next) => {
+  res.header('Access-Control-Allow-Origin', '*');
+  res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+  res.header('Access-Control-Allow-Headers', '*');
+  if (_req.method === 'OPTIONS') {
+    return res.sendStatus(204);
+  }
+  next();
+});
+
+function hasImage(messages: ChatMessage[]): boolean {
+  return messages.some(
+    (m) => Array.isArray(m.content) && m.content.some((p) => p && p.type === 'image_url')
+  );
+}
+
+function lastUserText(messages: ChatMessage[]): string {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.role !== 'user') continue;
+    if (typeof m.content === 'string') return m.content;
+    if (Array.isArray(m.content)) {
+      const txt = m.content.find((p) => p && p.type === 'text' && p.text);
+      if (txt?.text) return txt.text;
+    }
+  }
+  return '';
+}
+
+function requireAdmin(key: string | undefined, res: Response): boolean {
+  const adminKey = (process.env.AYVIA_ADMIN_KEY || '').trim();
+  if (!adminKey || key !== adminKey) {
+    res.status(401).json({ detail: 'неверный или не заданный админ-ключ' });
+    return false;
+  }
+  return true;
+}
+
+// --- Static Web Frontend (original web/*.html) ---
+app.get('/', (_req, res) => {
+  res.sendFile(path.join(WEB_DIR, 'index.html'));
+});
+
+for (const page of ['index', 'app', 'connect', 'wallet', 'memory', 'admin']) {
+  app.get(`/${page}`, (_req, res) => {
+    res.sendFile(path.join(WEB_DIR, `${page}.html`));
+  });
+}
+
+app.use(express.static(WEB_DIR));
+app.use('/src/assets', express.static(path.resolve(__dirname, 'src', 'assets')));
+
+// --- Health & Info ---
+app.get('/health', (_req, res) => {
+  res.json({ service: 'Ayvia AI Pro', status: 'ok' });
+});
+
+// --- Chat & Smart Assistant ---
+app.post('/chat', async (req: Request, res: Response) => {
+  try {
+    const messages = (req.body?.messages || []) as ChatMessage[];
+    const servedBy = req.body?.served_by as string | undefined;
+    const vision = hasImage(messages);
+    const answer = (await chat(messages, { vision })) || '(модель вернула пустой ответ)';
+    creditWork(servedBy, 'inference', 1.0, 'обслужил /chat');
+    res.json({ answer, ok: true });
+  } catch (err) {
+    res.status(502).json({
+      detail: `ошибка модели: ${err instanceof Error ? err.message : String(err)}`,
+    });
+  }
+});
+
+app.post('/assistant', async (req: Request, res: Response) => {
+  const messages = (req.body?.messages || []) as ChatMessage[];
+  const servedBy = req.body?.served_by as string | undefined;
+  const text = lastUserText(messages);
+
+  if (hasImage(messages)) {
+    try {
+      const answer = await chat(messages, { vision: true });
+      return res.json({ type: 'chat', answer });
+    } catch (err) {
+      return res.status(502).json({
+        detail: `ошибка модели: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    }
+  }
+
+  if (isLearnRequest(text)) {
+    try {
+      const rep = await learnTopic(text);
+      creditWork(servedBy, 'learn', 2.0, 'самообучение из интернета');
+      return res.json({ type: 'chat', answer: rep.report || 'Готово.' });
+    } catch (err) {
+      return res.status(502).json({
+        detail: `не удалось изучить тему: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    }
+  }
+
+  if (isMobileRequest(text)) {
+    try {
+      const out = await buildZip(text, messages.slice(0, -1), true);
+      if (out.fallback) {
+        return res.json({ type: 'chat', answer: out.text || 'Готово.' });
+      }
+      creditWork(servedBy, 'mobile', 3.0, 'мобильное приложение');
+      return res.json({ type: 'code', ...out });
+    } catch (err) {
+      return res.status(502).json({
+        detail: `не удалось собрать приложение: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    }
+  }
+
+  const intent = await classifyIntent(text);
+  try {
+    if (intent === 'browse') {
+      const url = extractUrl(text);
+      if (url) {
+        const ans = await answerFromUrl(url, text);
+        creditWork(servedBy, 'browse', 1.0, 'анализ сайта');
+        return res.json({ type: 'chat', answer: ans });
+      }
+    }
+    if (intent === 'code') {
+      if (isBigProject(text) && !isBuildCmd(text)) {
+        creditWork(servedBy, 'plan', 1.0, 'план проекта');
+        const plan = await proposeProject(text);
+        return res.json({ type: 'chat', answer: plan });
+      }
+      const out = await buildZip(text, messages.slice(0, -1), false);
+      if (out.fallback) {
+        return res.json({ type: 'chat', answer: out.text || 'Готово.' });
+      }
+      creditWork(servedBy, 'code', 2.0, 'код/zip');
+      return res.json({ type: 'code', ...out });
+    }
+    if (intent === 'image') {
+      const out = await generateImage(text);
+      creditWork(servedBy, 'image', 1.0, 'картинка');
+      return res.json({ type: 'image', ...out });
+    }
+    if (intent === 'search') {
+      const out = await answerWeb(text);
+      creditWork(servedBy, 'search', 1.0, 'поиск');
+      return res.json({ type: 'search', ...out });
+    }
+    if (intent === 'slides') {
+      const out = await makeSlides(text);
+      creditWork(servedBy, 'slides', 2.0, 'презентация');
+      return res.json({ type: 'slides', ...out });
+    }
+  } catch (err) {
+    if (err instanceof DisallowedContentError) {
+      return res.status(400).json({ detail: err.message });
+    }
+    // fall through to chat
+  }
+
+  try {
+    const answer = await chat(messages);
+    creditWork(servedBy, 'inference', 1.0, 'чат');
+    res.json({ type: 'chat', answer });
+  } catch (err) {
+    res.status(502).json({
+      detail: `ошибка модели: ${err instanceof Error ? err.message : String(err)}`,
+    });
+  }
+});
+
+// --- Direct Capability Endpoints ---
+app.post('/code_task', async (req: Request, res: Response) => {
+  try {
+    const task = String(req.body?.task || '');
+    const isMobile = isMobileRequest(task);
+    const out = await buildZip(task, undefined, isMobile);
+    creditWork(req.body?.served_by, isMobile ? 'mobile' : 'code', isMobile ? 3.0 : 2.0, 'собрал проект (zip)');
+    res.json(out);
+  } catch (err) {
+    res.status(502).json({
+      detail: `не удалось собрать код: ${err instanceof Error ? err.message : String(err)}`,
+    });
+  }
+});
+
+app.get(/^\/preview\/([^/]+)(?:\/(.*))?$/, (req: Request, res: Response) => {
+  const projectId = decodeURIComponent(req.params[0] || '');
+  const rawFile = (req.params[1] || '').replace(/^\/+/, '');
+  const filePath = rawFile || 'index.html';
+  const content = readPreviewFile(projectId, filePath);
+  if (content === null) {
+    return res.status(404).json({ detail: 'предпросмотр не найден' });
+  }
+  const ext = path.extname(filePath).toLowerCase();
+  const mime =
+    ext === '.css'
+      ? 'text/css; charset=utf-8'
+      : ext === '.js' || ext === '.mjs'
+      ? 'application/javascript; charset=utf-8'
+      : ext === '.json'
+      ? 'application/json; charset=utf-8'
+      : ext === '.svg'
+      ? 'image/svg+xml'
+      : ext === '.txt' || ext === '.md'
+      ? 'text/plain; charset=utf-8'
+      : 'text/html; charset=utf-8';
+  res.removeHeader('X-Frame-Options');
+  res.setHeader('Content-Security-Policy', 'frame-ancestors *');
+  res.type(mime).send(content);
+});
+
+app.post('/learn/topic', async (req: Request, res: Response) => {
+  try {
+    const rep = await learnTopic(String(req.body?.topic || ''));
+    creditWork(req.body?.served_by, 'learn', 2.0, 'самообучение из интернета');
+    res.json(rep);
+  } catch (err) {
+    res.status(502).json({
+      detail: `не удалось изучить тему: ${err instanceof Error ? err.message : String(err)}`,
+    });
+  }
+});
+
+app.post('/image', async (req: Request, res: Response) => {
+  try {
+    const out = await generateImage(String(req.body?.prompt || ''));
+    creditWork(req.body?.served_by, 'image', 1.0, 'нарисовал картинку');
+    res.json(out);
+  } catch (err) {
+    if (err instanceof DisallowedContentError) {
+      return res.status(400).json({ detail: err.message });
+    }
+    res.status(502).json({
+      detail: `не удалось сгенерировать картинку: ${err instanceof Error ? err.message : String(err)}`,
+    });
+  }
+});
+
+app.post('/edit', async (req: Request, res: Response) => {
+  try {
+    const out = await editImage(String(req.body?.image || ''), String(req.body?.instruction || ''));
+    creditWork(req.body?.served_by, 'edit', 2.0, 'изменил картинку');
+    res.json(out);
+  } catch (err) {
+    if (err instanceof DisallowedContentError) {
+      return res.status(400).json({ detail: err.message });
+    }
+    res.status(502).json({
+      detail: `не удалось изменить картинку: ${err instanceof Error ? err.message : String(err)}`,
+    });
+  }
+});
+
+app.post('/search', async (req: Request, res: Response) => {
+  try {
+    const out = await answerWeb(String(req.body?.query || ''));
+    creditWork(req.body?.served_by, 'search', 1.0, 'поиск в интернете');
+    res.json(out);
+  } catch (err) {
+    res.status(502).json({
+      detail: `поиск не удался: ${err instanceof Error ? err.message : String(err)}`,
+    });
+  }
+});
+
+app.post('/slides', async (req: Request, res: Response) => {
+  try {
+    const out = await makeSlides(String(req.body?.topic || ''));
+    creditWork(req.body?.served_by, 'slides', 2.0, 'сделал презентацию');
+    res.json(out);
+  } catch (err) {
+    res.status(502).json({
+      detail: `не удалось собрать презентацию: ${err instanceof Error ? err.message : String(err)}`,
+    });
+  }
+});
+
+app.post('/read', async (req: Request, res: Response) => {
+  try {
+    const answer = await answerFromUrl(
+      String(req.body?.url || ''),
+      String(req.body?.question || 'Кратко перескажи, о чём эта страница.')
+    );
+    res.json({ answer });
+  } catch (err) {
+    res.status(502).json({
+      detail: `не удалось открыть страницу: ${err instanceof Error ? err.message : String(err)}`,
+    });
+  }
+});
+
+app.post('/browse', async (req: Request, res: Response) => {
+  try {
+    const page = await fetchPage(String(req.body?.url || ''));
+    res.json(page);
+  } catch (err) {
+    res.status(502).json({
+      detail: `ошибка браузера: ${err instanceof Error ? err.message : String(err)}`,
+    });
+  }
+});
+
+app.post('/ask_law', async (req: Request, res: Response) => {
+  try {
+    const answer = await askConstitution(String(req.body?.question || ''));
+    res.json({ answer });
+  } catch (err) {
+    res.status(502).json({
+      detail: `не удалось прочитать источник конституции: ${err instanceof Error ? err.message : String(err)}`,
+    });
+  }
+});
+
+app.post('/tts', (_req: Request, res: Response) => {
+  // Browser SpeechSynthesis fallback in web/app.html engages cleanly on non-2xx
+  res.status(501).json({ detail: 'Серверный Piper TTS не установлен; используется голос браузера.' });
+});
+
+// --- Memory & Dataset & GPU Pool ---
+app.get('/memory/list', (_req, res) => {
+  res.json({
+    learned_count: countMemory(),
+    train_count: countDataset(),
+    activity_count: countAgentActivity(),
+    topics: listMemory(80),
+    activity: listAgentActivity(80),
+  });
+});
+
+app.post('/dataset/collect', (req: Request, res: Response) => {
+  const prompt = String(req.body?.prompt || '').trim();
+  const answer = String(req.body?.answer || '').trim();
+  if (!prompt || !answer) {
+    return res.status(400).json({ detail: 'нужны prompt и answer' });
+  }
+  const correction = req.body?.correction ? String(req.body.correction) : null;
+  res.json(addDatasetEntry(prompt, answer, correction));
+});
+
+app.get('/gpu/dataset', (req: Request, res: Response) => {
+  const limit = Math.min(50, Math.max(1, Number(req.query.limit || 8)));
+  res.json({ rows: getDatasetBatch(limit), total: countDataset() });
+});
+
+app.post('/gpu/register', (req: Request, res: Response) => {
+  const wid = String(req.body?.worker_id || '').trim();
+  if (!wid) return res.status(400).json({ detail: 'worker_id required' });
+  const prev = gpuNodes.get(wid);
+  gpuNodes.set(wid, {
+    worker_id: wid,
+    gpu_name: String(req.body?.gpu_name || ''),
+    vram_gb: Number(req.body?.vram_gb || 0),
+    modes: Array.isArray(req.body?.modes) ? req.body.modes : ['inference'],
+    last_seen: Date.now() / 1000,
+    tasks_done: prev?.tasks_done ?? 0,
+    status: 'online',
+  });
+  res.json({ ok: true, nodes: gpuNodes.size });
+});
+
+app.get('/gpu/nodes', (_req, res) => {
+  const now = Date.now() / 1000;
+  for (const [wid, node] of gpuNodes.entries()) {
+    if (now - node.last_seen > 60) gpuNodes.delete(wid);
+  }
+  res.json({ nodes: Array.from(gpuNodes.values()) });
+});
+
+// --- Wallet & Chain Ledger (In-memory) ---
+app.get('/balance/:workerId', (req: Request, res: Response) => {
+  res.json(getBalance(String(req.params.workerId || '')));
+});
+
+app.get('/ledger', (_req, res) => {
+  res.json(getLedger());
+});
+
+app.get('/stats', (_req, res) => {
+  res.json(getStats());
+});
+
+// --- Admin Settings ---
+app.get('/admin/model', (req: Request, res: Response) => {
+  if (!requireAdmin(req.query.key as string, res)) return;
+  res.json(getConfig());
+});
+
+app.post('/admin/model', (req: Request, res: Response) => {
+  if (!requireAdmin(req.body?.key, res)) return;
+  setConfig(req.body?.base_url, req.body?.api_key, req.body?.model);
+  res.json({ ok: true, config: getConfig() });
+});
+
+app.get('/admin/providers', (req: Request, res: Response) => {
+  if (!requireAdmin(req.query.key as string, res)) return;
+  res.json(providersStatus());
+});
+
+app.post('/admin/providers', (req: Request, res: Response) => {
+  if (!requireAdmin(req.body?.key, res)) return;
+  try {
+    setProvider(String(req.body?.provider || ''), {
+      api_key: req.body?.api_key,
+      model: req.body?.model,
+      base_url: req.body?.base_url,
+    });
+    if (req.body?.make_primary) {
+      setPrimary(String(req.body?.provider || ''));
+    }
+    res.json({ ok: true, status: providersStatus() });
+  } catch (err) {
+    res.status(400).json({ detail: err instanceof Error ? err.message : String(err) });
+  }
+});
+
+app.post('/admin/vision_local', (req: Request, res: Response) => {
+  if (!requireAdmin(req.body?.key, res)) return;
+  setLocalVision(String(req.body?.model || ''));
+  res.json({ ok: true, status: providersStatus() });
+});
+
+app.post('/admin/voice', (req: Request, res: Response) => {
+  if (!requireAdmin(req.body?.key, res)) return;
+  setVoice(String(req.body?.voice || 'irina'));
+  res.json({ ok: true, status: providersStatus() });
+});
+
+app.post('/admin/image_engine', (req: Request, res: Response) => {
+  if (!requireAdmin(req.body?.key, res)) return;
+  setImageEngine(String(req.body?.engine || 'pollinations'));
+  res.json({ ok: true, status: providersStatus() });
+});
+
+// --- Live Browser & Autonomous Agent ---
+app.post('/agent/browse', async (req: Request, res: Response) => {
+  res.json(await runVisualAgent(String(req.body?.url || ''), String(req.body?.goal || '')));
+});
+
+app.post('/agent/task', async (req: Request, res: Response) => {
+  res.json(await runVisualAgent(String(req.body?.url || ''), String(req.body?.goal || '')));
+});
+
+app.get('/agent/screen', (_req, res) => {
+  res.json(getAgentScreen());
+});
+
+app.post('/agent/auto-run', (req: Request, res: Response) => {
+  const goal = String(req.body?.goal || '');
+  const maxSteps = Number(req.body?.max_steps || 10);
+  const continueRun = Boolean(req.body?.continue_run);
+  res.json(startAutoAgent(goal, maxSteps, continueRun));
+});
+
+app.post('/agent/auto-stop', (_req, res) => {
+  agentState.stop_requested = true;
+  res.json({ ok: true });
+});
+
+app.get('/agent/auto-status', (_req, res) => {
+  res.json({
+    running: agentState.running,
+    step: agentState.step,
+    max_steps: agentState.max_steps,
+    goal: agentState.goal,
+    logs: agentState.logs.slice(-20),
+    final_answer: agentState.final_answer,
+    needs_more: agentState.needs_more,
+  });
+});
+
+app.post('/manual/open', async (req: Request, res: Response) => {
+  res.json(await manualOpen(String(req.body?.url || '')));
+});
+
+app.post('/manual/click', async (req: Request, res: Response) => {
+  res.json(await manualClick(Number(req.body?.x || 0), Number(req.body?.y || 0)));
+});
+
+app.post('/manual/type', async (req: Request, res: Response) => {
+  res.json(await manualType(String(req.body?.text || ''), Boolean(req.body?.enter)));
+});
+
+app.post('/manual/scroll', (req: Request, res: Response) => {
+  res.json(manualScroll(Number(req.body?.dy || 600)));
+});
+
+app.post('/manual/back', async (_req, res) => {
+  res.json(await manualBack());
+});
+
+app.post('/manual/close', (_req, res) => {
+  res.json(manualClose());
+});
+
+// --- Stubbed External OAuth / GitHub Integration Routes ---
+app.get('/google/status', (_req, res) => {
+  res.json({
+    oauth_configured: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
+    search_api_configured: Boolean(process.env.GOOGLE_API_KEY && process.env.GOOGLE_CSE_ID),
+  });
+});
+
+app.all(/^\/(github|auth\/google|google)\/.*$/, (_req, res) => {
+  res.status(501).json({ error: 'Not yet migrated', detail: 'Интеграция не подключена в этом окружении' });
+});
+
+const PORT = 3000;
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`AYVIA AI server running on http://0.0.0.0:${PORT}`);
+});

@@ -1,0 +1,6 @@
+{
+  "name": "AYVIA AI",
+  "description": "Профессиональный ИИ-помощник: чат, генерация кода и сайтов, изображения, поиск в интернете, презентации, память и автономный агент.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

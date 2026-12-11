@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Подключить ПК — Ayvia AI</title>
+<link rel="stylesheet" href="/ayvia.css">
+<style>
+  .page-head {
+    padding: 44px 0 28px;
+    max-width: 680px;
+  }
+  .page-head h1 {
+    font-size: clamp(32px, 4.6vw, 48px);
+    line-height: 1.1;
+    text-wrap: balance;
+    margin-bottom: 12px;
+  }
+  .page-sub {
+    color: var(--muted);
+    font-size: 16.5px;
+    line-height: 1.65;
+  }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 20px;
+    align-items: start;
+    margin-bottom: 28px;
+  }
+  .steps {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .step-card {
+    display: flex;
+    gap: 16px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 20px;
+  }
+  .step-num {
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    border-radius: 9px;
+    background: rgba(230, 194, 86, 0.12);
+    border: 1px solid var(--line-gold);
+    color: var(--gold-bright);
+    font-family: var(--font-mono);
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .step-card h3 { font-size: 16.5px; margin-bottom: 4px; }
+  .step-card p { color: var(--muted); font-size: 14px; }
+
+  .cmd-box {
+    margin-top: 12px;
+    background: var(--bg);
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .cmd-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .cmd-code {
+    padding: 12px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--gold-bright);
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+
+  .mode-tabs {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin: 12px 0;
+  }
+  .mode-chip {
+    background: var(--bg);
+    border: 1px solid var(--line-strong);
+    color: var(--muted);
+    border-radius: 8px;
+    padding: 7px 12px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s, color 0.15s, background-color 0.15s;
+  }
+  .mode-chip.on {
+    border-color: var(--gold);
+    color: var(--gold-bright);
+    background: rgba(230, 194, 86, 0.12);
+  }
+
+  .nodes-panel {
+    margin-bottom: 64px;
+  }
+  .nodes-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+
+  @media (max-width: 840px) {
+    .grid-2 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header class="ayv-header">
+  <nav class="ayv-nav">
+    <a class="ayv-brand" href="index.html">AYVIA</a>
+    <div class="ayv-links">
+      <a href="index.html">Главная</a>
+      <a href="app.html">Чат</a>
+      <a href="memory.html">Память ИИ</a>
+      <a href="connect.html" class="on">Подключить ПК</a>
+      <a href="wallet.html">Кошелёк</a>
+    </div>
+    <a href="app.html" class="btn btn-gold btn-sm">Открыть чат →</a>
+  </nav>
+</header>
+
+<main class="wrap">
+  <div class="page-head">
+    <div class="kicker">ДЛЯ УЧАСТНИКОВ СЕТИ</div>
+    <h1 class="serif">Подключите ПК и <span class="gold-text">обучайте Ayvia AI</span></h1>
+    <p class="page-sub">Предоставьте вычислительную мощность вашего компьютера для обучения или проверки ответов и получайте кредиты за каждую выполненную задачу.</p>
+  </div>
+
+  <section class="grid-2">
+    <div class="steps">
+      <div class="step-card">
+        <div class="step-num">1</div>
+        <div>
+          <h3>Подготовьте окружение</h3>
+          <p>Установите Python 3 и клонируйте репозиторий <b>ayvia-ai</b> на Windows, Linux или macOS.</p>
+        </div>
+      </div>
+
+      <div class="step-card">
+        <div class="step-num">2</div>
+        <div style="flex:1;min-width:0;">
+          <h3>Соберите команду запуска</h3>
+          <p>Укажите ваш ID участника и выберите подходящий режим железа — команда обновится автоматически.</p>
+          <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+            <input id="widInput" class="ayv-input" style="flex:1;min-width:180px;" placeholder="Ваш ID участника" oninput="updateCmd()">
+            <button type="button" class="btn btn-ghost btn-sm" onclick="genId()">Создать ID</button>
+          </div>
+          <div class="mode-tabs">
+            <button type="button" class="mode-chip on" data-mode="training" onclick="setMode('training', this)">GPU — обучение</button>
+            <button type="button" class="mode-chip" data-mode="validation" onclick="setMode('validation', this)">CPU — проверка</button>
+            <button type="button" class="mode-chip" data-mode="inference" onclick="setMode('inference', this)">Инференс</button>
+          </div>
+          <div class="cmd-box">
+            <div class="cmd-head">
+              <span class="mono">Терминал</span>
+              <button type="button" class="btn btn-ghost btn-sm" id="copyBtn" onclick="copyCmd()">Копировать</button>
+            </div>
+            <div class="cmd-code" id="cmdOut">python worker.py --worker-id ТВОЙ_ID --mode training</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="step-card">
+        <div class="step-num">3</div>
+        <div>
+          <h3>Проверяйте начисления в кошельке</h3>
+          <p>Кредиты начисляются автоматически в журнал Ayvia Chain. Отслеживайте баланс и историю на странице <a href="wallet.html" style="color:var(--gold);text-decoration:underline;">Кошелёк</a>.</p>
+        </div>
+      </div>
+    </div>
+
+    <aside class="panel">
+      <div class="kicker">КАЛЬКУЛЯТОР СТАВОК</div>
+      <h2 style="font-size:20px;margin-bottom:8px;">Сравнение режимов</h2>
+      <p style="color:var(--muted);font-size:14px;margin-bottom:18px;">Выберите конфигурацию вашего компьютера для оценки начислений.</p>
+
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div style="padding:16px;border-radius:12px;background:var(--bg);border:1px solid var(--line-gold);">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <strong style="color:var(--gold-bright);">GPU — обучение (NVIDIA)</strong>
+            <span class="mono" style="color:var(--gold);font-size:13px;">до 3.0x</span>
+          </div>
+          <p style="font-size:13.5px;color:var(--muted);">Дообучение весов модели на накопленном датасете диалогов. Максимальная ставка за каждый батч.</p>
+        </div>
+
+        <div style="padding:16px;border-radius:12px;background:var(--bg);border:1px solid var(--line);">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <strong>CPU — проверка данных</strong>
+            <span class="mono" style="color:var(--text);font-size:13px;">1.0x – 2.0x</span>
+          </div>
+          <p style="font-size:13.5px;color:var(--muted);">Валидация ответов, индексация веб-знаний и лёгкие задачи без выделенной видеокарты.</p>
+        </div>
+      </div>
+    </aside>
+  </section>
+
+  <section class="panel nodes-panel">
+    <div class="nodes-head">
+      <div>
+        <h2 style="font-size:18px;font-weight:600;">Активные узлы сети</h2>
+        <p style="font-size:13.5px;color:var(--muted);">Устройства, которые сейчас подключены к пулу воркеров.</p>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="loadNodes()">Обновить список</button>
+    </div>
+
+    <div style="overflow-x:auto;">
+      <table class="ayv-table">
+        <thead>
+          <tr>
+            <th>Участник</th>
+            <th>Оборудование</th>
+            <th class="num">VRAM (ГБ)</th>
+            <th>Режимы</th>
+            <th class="num">Задач</th>
+          </tr>
+        </thead>
+        <tbody id="nodesBody">
+          <tr><td colspan="5" style="color:var(--muted);text-align:center;padding:20px;">Загрузка узлов…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<footer class="ayv-footer">
+  <div class="wrap ayv-footer-inner">
+    <div>© 2026 AYVIA · Ереван, Армения</div>
+    <div style="display:flex;gap:18px;">
+      <a href="index.html">Главная</a>
+      <a href="wallet.html">Кошелёк</a>
+      <a href="app.html">Чат</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+let selectedMode = 'training';
+const widInput = document.getElementById('widInput');
+const savedWid = localStorage.getItem('ayvia_wid') || '';
+if (savedWid) widInput.value = savedWid;
+
+function esc(s) {
+  return String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+function genId() {
+  const id = 'ayv-' + Math.random().toString(36).slice(2, 6);
+  widInput.value = id;
+  localStorage.setItem('ayvia_wid', id);
+  updateCmd();
+}
+
+function setMode(mode, el) {
+  selectedMode = mode;
+  document.querySelectorAll('.mode-chip').forEach(b => b.classList.remove('on'));
+  if (el) el.classList.add('on');
+  updateCmd();
+}
+
+function updateCmd() {
+  const wid = (widInput.value || '').trim() || 'ТВОЙ_ID';
+  if (wid !== 'ТВОЙ_ID') localStorage.setItem('ayvia_wid', wid);
+  document.getElementById('cmdOut').textContent = `python worker.py --worker-id ${wid} --mode ${selectedMode}`;
+}
+
+async function copyCmd() {
+  const cmd = document.getElementById('cmdOut').textContent;
+  const btn = document.getElementById('copyBtn');
+  try {
+    await navigator.clipboard.writeText(cmd);
+    btn.textContent = 'Скопировано';
+    setTimeout(() => { btn.textContent = 'Копировать'; }, 1600);
+  } catch (e) {}
+}
+
+async function loadNodes() {
+  const tbody = document.getElementById('nodesBody');
+  try {
+    const res = await fetch('/gpu/nodes');
+    const data = await res.json();
+    const nodes = data.nodes || [];
+    if (!nodes.length) {
+      tbody.innerHTML = '<tr><td colspan="5" style="color:var(--muted);text-align:center;padding:22px;">Сейчас нет подключённых внешних узлов. Запустите воркер командой выше, чтобы увидеть его здесь.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = nodes.map(n => `
+      <tr>
+        <td class="mono">${esc(n.worker_id)}</td>
+        <td>${esc(n.gpu_name || 'CPU / Standard')}</td>
+        <td class="num">${esc(n.vram_gb ?? 0)}</td>
+        <td style="color:var(--gold);">${esc((n.modes || []).join(', '))}</td>
+        <td class="num">${esc(n.tasks_done ?? 0)}</td>
+      </tr>
+    `).join('');
+  } catch (e) {
+    tbody.innerHTML = '<tr><td colspan="5" style="color:var(--muted);text-align:center;padding:20px;">Не удалось загрузить список узлов.</td></tr>';
+  }
+}
+
+updateCmd();
+loadNodes();
+setInterval(loadNodes, 15000);
+
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey && e.altKey && e.shiftKey && (e.key === 'Tab' || e.code === 'Tab' || (e.key || '').toLowerCase() === 'a')) {
+    e.preventDefault();
+    location.href = 'admin.html';
+  }
+});
+</script>
+</body>
+</html>

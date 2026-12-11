@@ -1,0 +1,246 @@
+import { chat } from './ai.ts';
+
+export class DisallowedContentError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'DisallowedContentError';
+  }
+}
+
+const BLOCKED_RE =
+  /\b(nudify|undress|naked|nude|nsfw|porn|hentai|explicit|раздень|раздеть|голая|голый|обнаж|нюдс|интим|порно|эротик)\b/i;
+
+function guardPrompt(prompt: string) {
+  if (BLOCKED_RE.test(prompt || '')) {
+    throw new DisallowedContentError(
+      'Я не создаю и не редактирую изображения сексуального или обнажённого характера. Могу сделать обычное фото, арт или правку (фон, стиль, цвет).'
+    );
+  }
+}
+
+function cleanPromptFlags(p: string): string {
+  return p.replace(/--\w+\s+[\w.:-]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 420);
+}
+
+async function enhancePrompt(prompt: string): Promise<string> {
+  try {
+    const enhanced = await chat(
+      [
+        {
+          role: 'user',
+          content:
+            'Ниже запрос пользователя на картинку — возможно транслитом. ' +
+            'Пойми ТОЧНО, что он просит, и НЕ придумывай других объектов. ' +
+            'Добавь: photorealistic, highly detailed, sharp focus, natural lighting. ' +
+            'Верни ТОЛЬКО короткий детальный промпт НА АНГЛИЙСКОМ. Без кавычек.\n\n' +
+            'Запрос: ' +
+            prompt,
+        },
+      ],
+      { fast: true }
+    );
+    const cleaned = enhanced.replace(/^["']|["']$/g, '').trim();
+    if (cleaned && cleaned.length <= 500) return cleaned;
+  } catch {
+    // fallback to original prompt
+  }
+  return prompt;
+}
+
+export async function generateImage(prompt: string, enhance = true) {
+  guardPrompt(prompt);
+  const cleanP = cleanPromptFlags(prompt);
+  const eng = cleanPromptFlags(enhance ? await enhancePrompt(cleanP) : cleanP);
+
+  const falKey = (process.env.FAL_KEY || '').trim();
+  if (falKey) {
+    try {
+      const r = await fetch('https://fal.run/fal-ai/flux-pro/v1.1', {
+        method: 'POST',
+        headers: {
+          Authorization: `Key ${falKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          prompt: eng,
+          image_size: 'portrait_4_3',
+          safety_tolerance: '2',
+          output_format: 'jpeg',
+        }),
+        signal: AbortSignal.timeout(90000),
+      });
+      if (r.ok) {
+        const j = (await r.json()) as { images?: Array<{ url?: string }> };
+        const outUrl = j.images?.[0]?.url;
+        if (outUrl) {
+          const imgResp = await fetch(outUrl, { signal: AbortSignal.timeout(60000) });
+          if (imgResp.ok) {
+            const buf = Buffer.from(await imgResp.arrayBuffer());
+            return {
+              prompt,
+              enhanced: eng,
+              url: outUrl,
+              image_b64: buf.toString('base64'),
+              mime: 'image/jpeg',
+              engine: 'flux-pro-1.1',
+            };
+          }
+        }
+      }
+    } catch {
+      // fall through to Pollinations
+    }
+  }
+
+  const seed = Math.floor(Math.random() * 1_000_000) + 1;
+  const q = encodeURIComponent(eng);
+  const url = `https://image.pollinations.ai/prompt/${q}?width=1024&height=1024&nologo=true&nofeed=true&enhance=true&seed=${seed}&model=flux`;
+
+  const out: {
+    prompt: string;
+    enhanced: string;
+    url: string;
+    image_b64?: string;
+    mime?: string;
+    engine?: string;
+  } = { prompt, enhanced: eng, url };
+
+  try {
+    const resp = await fetch(url, {
+      redirect: 'follow',
+      signal: AbortSignal.timeout(90000),
+    });
+    if (resp.ok) {
+      const ct = (resp.headers.get('content-type') || '').toLowerCase();
+      const buf = Buffer.from(await resp.arrayBuffer());
+      if (ct.startsWith('image/') && buf.length > 10_000) {
+        out.image_b64 = buf.toString('base64');
+        out.mime = ct.split(';')[0] || 'image/jpeg';
+        out.engine = 'pollinations';
+      }
+    }
+  } catch {
+    // Return url fallback so browser can still attempt load
+  }
+
+  return out;
+}
+
+export async function editImage(imageUrl: string, instruction: string) {
+  guardPrompt(instruction);
+  let prompt = instruction;
+  try {
+    prompt = await chat(
+      [
+        {
+          role: 'user',
+          content: [
+            {
+              type: 'text',
+              text:
+                'Составь детальный промпт на английском для генерации отредактированной версии этого изображения. ' +
+                'Сохрани ключевые черты и композицию, примени изменение: ' +
+                instruction,
+            },
+            { type: 'image_url', image_url: { url: imageUrl } },
+          ],
+        },
+      ],
+      { vision: true, fast: true }
+    );
+  } catch {
+    prompt = instruction;
+  }
+
+  const out = await generateImage(prompt, false);
+  return { ...out, instruction, type: 'image' };
+}
+
+function escapeHtml(s: string): string {
+  return (s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function parseSlides(raw: string): {
+  title: string;
+  subtitle: string;
+  slides: Array<{ title: string; bullets: string[] }>;
+} {
+  let title = 'Презентация';
+  let subtitle = '';
+  const tm = raw.match(/^\s*TITLE:\s*(.+?)\s*$/mi);
+  if (tm) title = tm[1].trim();
+  const sm = raw.match(/^\s*SUBTITLE:\s*(.+?)\s*$/mi);
+  if (sm) subtitle = sm[1].trim();
+
+  const slideRegex = /^-{2,}\s*SLIDE:\s*(.+?)\s*-{2,}\s*$/gm;
+  const parts: Array<{ title: string; start: number; end: number }> = [];
+  let m: RegExpExecArray | null;
+  while ((m = slideRegex.exec(raw)) !== null) {
+    parts.push({ title: m[1].trim(), start: m.index, end: m.index + m[0].length });
+  }
+
+  const slides: Array<{ title: string; bullets: string[] }> = [];
+  for (let i = 0; i < parts.length; i++) {
+    const cur = parts[i];
+    const nextStart = i + 1 < parts.length ? parts[i + 1].start : raw.length;
+    const body = raw.slice(cur.end, nextStart);
+    const bullets = body
+      .split(/\r?\n/)
+      .map((ln) => ln.trim())
+      .filter((ln) => ln && !/^(title|subtitle):/i.test(ln))
+      .map((ln) => ln.replace(/^[-*•]\s*/, '').trim())
+      .filter(Boolean)
+      .slice(0, 6);
+    if (cur.title) {
+      slides.push({ title: cur.title, bullets });
+    }
+  }
+
+  return { title, subtitle, slides };
+}
+
+export async function makeSlides(topic: string) {
+  const sys =
+    'Ты делаешь презентации. Формат ответа СТРОГО такой, без markdown:\n' +
+    'TITLE: заголовок презентации\n' +
+    'SUBTITLE: короткий подзаголовок\n' +
+    '---SLIDE: Заголовок слайда 1---\n' +
+    '- короткий пункт\n' +
+    'Сделай 6-10 слайдов. Язык — как у пользователя.';
+
+  const raw = await chat([{ role: 'user', content: topic }], { systemInstruction: sys });
+  let data = parseSlides(raw);
+  if (data.slides.length === 0) {
+    data = {
+      title: topic.slice(0, 60) || 'Презентация',
+      subtitle: '',
+      slides: [{ title: 'Содержание', bullets: [raw.slice(0, 300)] }],
+    };
+  }
+
+  const titleEsc = escapeHtml(data.title);
+  const subEsc = escapeHtml(data.subtitle);
+  const sections = [
+    `<section><h1>${titleEsc}</h1><h3>${subEsc}</h3></section>`,
+    ...data.slides.map(
+      (sl) =>
+        `<section><h2>${escapeHtml(sl.title)}</h2><ul>${sl.bullets
+          .map((b) => `<li>${escapeHtml(b)}</li>`)
+          .join('')}</ul></section>`
+    ),
+  ].join('\n');
+
+  const html = `<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${titleEsc}</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@4.6.1/dist/reveal.css"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@4.6.1/dist/theme/black.css"><style>.reveal h1,.reveal h2,.reveal h3{color:#f5c84b}.reveal{font-size:30px}</style></head><body><div class="reveal"><div class="slides">${sections}</div></div><script src="https://cdn.jsdelivr.net/npm/reveal.js@4.6.1/dist/reveal.js"></script><script>Reveal.initialize({hash:true,slideNumber:true});</script></body></html>`;
+
+  const slug = data.title.replace(/[^a-zA-Z0-9._-]/g, '-').slice(0, 40) || 'slides';
+  return {
+    title: data.title || topic,
+    count: data.slides.length,
+    file_name: `${slug}.html`,
+    html_b64: Buffer.from(html, 'utf-8').toString('base64'),
+  };
+}

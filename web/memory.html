@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Память ИИ — Ayvia AI</title>
+<link rel="stylesheet" href="/ayvia.css">
+<style>
+  .page-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 18px;
+    flex-wrap: wrap;
+    padding: 40px 0 24px;
+  }
+  .page-head h1 {
+    font-size: clamp(30px, 4vw, 42px);
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+  .page-sub {
+    color: var(--muted);
+    font-size: 15px;
+    margin-top: 6px;
+  }
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    margin-bottom: 24px;
+  }
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+  }
+  .stat-card .n {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 30px;
+    font-weight: 600;
+    color: var(--gold-bright);
+    line-height: 1.2;
+  }
+  .stat-card .l {
+    font-size: 13px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+
+  .toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+  }
+  .seg-tabs {
+    display: inline-flex;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 4px;
+    gap: 4px;
+  }
+  .seg-tab {
+    background: transparent;
+    border: 0;
+    color: var(--muted);
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 600;
+    padding: 7px 14px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: background-color 0.15s, color 0.15s;
+  }
+  .seg-tab:hover { color: var(--text); }
+  .seg-tab.on {
+    background: rgba(230, 194, 86, 0.14);
+    color: var(--gold-bright);
+  }
+  .search-box {
+    flex: 1;
+    min-width: 240px;
+    max-width: 360px;
+  }
+
+  .sec-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 10px;
+    margin: 28px 0 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .sec-title-row h2 {
+    font-size: 18px;
+    font-weight: 600;
+  }
+  .sec-count {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  .mem-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .mem-item {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    transition: border-color 0.16s;
+  }
+  .mem-item:hover { border-color: var(--line-strong); }
+  .mem-item .t {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 5px;
+  }
+  .mem-item .d {
+    font-size: 12.5px;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+  .mem-item .s {
+    font-size: 14px;
+    color: #cfd5e2;
+    white-space: pre-wrap;
+    line-height: 1.6;
+  }
+  .sites {
+    margin-top: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .sites a {
+    font-size: 12.5px;
+    color: var(--gold);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 4px 10px;
+    transition: border-color 0.15s, color 0.15s;
+  }
+  .sites a:hover {
+    border-color: var(--gold);
+    color: var(--gold-bright);
+  }
+
+  .empty-state {
+    background: var(--surface);
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--radius);
+    padding: 28px 20px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .empty-state p { margin-bottom: 14px; }
+
+  @media (max-width: 700px) {
+    .stats-grid { grid-template-columns: 1fr; }
+    .search-box { max-width: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="ayv-header">
+  <nav class="ayv-nav">
+    <a class="ayv-brand" href="index.html">AYVIA</a>
+    <div class="ayv-links">
+      <a href="index.html">Главная</a>
+      <a href="app.html">Чат</a>
+      <a href="memory.html" class="on">Память ИИ</a>
+      <a href="connect.html">Подключить ПК</a>
+      <a href="wallet.html">Кошелёк</a>
+    </div>
+    <a href="app.html" class="btn btn-gold btn-sm">Открыть чат →</a>
+  </nav>
+</header>
+
+<main class="wrap-narrow" style="padding-bottom:64px;">
+  <div class="page-head">
+    <div>
+      <div class="kicker">БАЗА ЗНАНИЙ · SQLITE</div>
+      <h1 class="serif">Память <span class="gold-text">Ayvia AI</span></h1>
+      <p class="page-sub">Изученные материалы из интернета, примеры обучения и журнал действий агента.</p>
+    </div>
+    <div style="display:flex;align-items:center;gap:12px;">
+      <span class="mono" id="syncTime" style="font-size:12px;color:var(--muted);">—</span>
+      <button type="button" class="btn btn-ghost btn-sm" id="refreshBtn" onclick="load()">Обновить</button>
+    </div>
+  </div>
+
+  <div class="stats-grid">
+    <div class="stat-card">
+      <div class="n" id="s-learned">0</div>
+      <div class="l">Тем изучено</div>
+    </div>
+    <div class="stat-card">
+      <div class="n" id="s-train">0</div>
+      <div class="l">Примеров для обучения</div>
+    </div>
+    <div class="stat-card">
+      <div class="n" id="s-act">0</div>
+      <div class="l">Задач агента</div>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <div class="seg-tabs" role="tablist" aria-label="Раздел памяти">
+      <button type="button" class="seg-tab on" data-tab="all" onclick="setTab('all', this)">Все</button>
+      <button type="button" class="seg-tab" data-tab="topics" onclick="setTab('topics', this)">Знания</button>
+      <button type="button" class="seg-tab" data-tab="activity" onclick="setTab('activity', this)">Задачи агента</button>
+    </div>
+    <div class="search-box">
+      <input id="memSearch" class="ayv-input" type="search" placeholder="Фильтр по теме, задаче или сайту…" oninput="render()">
+    </div>
+  </div>
+
+  <section id="secTopics">
+    <div class="sec-title-row">
+      <h2>Выученные знания</h2>
+      <span class="sec-count" id="topicsCount">0</span>
+    </div>
+    <div id="topics" class="mem-list">
+      <div class="empty-state">Загрузка базы знаний…</div>
+    </div>
+  </section>
+
+  <section id="secActivity">
+    <div class="sec-title-row">
+      <h2>Действия автономного агента</h2>
+      <span class="sec-count" id="activityCount">0</span>
+    </div>
+    <div id="activity" class="mem-list">
+      <div class="empty-state">Загрузка журнала агента…</div>
+    </div>
+  </section>
+</main>
+
+<script>
+const API = localStorage.getItem('ayvia_api') || '';
+let memData = { topics: [], activity: [], learned_count: 0, train_count: 0, activity_count: 0 };
+let activeTab = 'all';
+
+function fmt(ts) {
+  if (!ts) return '';
+  try { return new Date(ts * 1000).toLocaleString('ru-RU'); } catch (e) { return ''; }
+}
+function esc(s) {
+  return String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+function host(u) {
+  try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; }
+}
+
+function setTab(tab, el) {
+  activeTab = tab;
+  document.querySelectorAll('.seg-tab').forEach(b => b.classList.remove('on'));
+  if (el) el.classList.add('on');
+  document.getElementById('secTopics').style.display = (tab === 'all' || tab === 'topics') ? 'block' : 'none';
+  document.getElementById('secActivity').style.display = (tab === 'all' || tab === 'activity') ? 'block' : 'none';
+}
+
+function render() {
+  const q = (document.getElementById('memSearch').value || '').trim().toLowerCase();
+
+  const topics = (memData.topics || []).filter(t => {
+    if (!q) return true;
+    const hay = `${t.topic || ''} ${t.summary || ''} ${(t.sources || []).join(' ')}`.toLowerCase();
+    return hay.includes(q);
+  });
+
+  const activity = (memData.activity || []).filter(a => {
+    if (!q) return true;
+    const hay = `${a.goal || ''} ${a.final_answer || ''} ${(a.urls || []).join(' ')}`.toLowerCase();
+    return hay.includes(q);
+  });
+
+  document.getElementById('topicsCount').textContent = `${topics.length} записей`;
+  document.getElementById('activityCount').textContent = `${activity.length} записей`;
+
+  const tbox = document.getElementById('topics');
+  if (!topics.length) {
+    tbox.innerHTML = q
+      ? '<div class="empty-state">По вашему запросу тем не найдено.</div>'
+      : '<div class="empty-state"><p>Пока ничего не изучено. Попросите в чате: «изучи в интернете про …».</p><a href="app.html" class="btn btn-gold btn-sm">Открыть чат →</a></div>';
+  } else {
+    tbox.innerHTML = topics.map(t => `
+      <article class="mem-item">
+        <div class="t">${esc(t.topic)}</div>
+        <div class="d">${fmt(t.ts)} · источников: ${(t.sources || []).length}</div>
+        <div class="s">${esc(t.summary)}${t.summary && t.summary.length >= 400 ? '…' : ''}</div>
+        ${(t.sources || []).length ? '<div class="sites">' + t.sources.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(host(u))} ↗</a>`).join('') + '</div>' : ''}
+      </article>
+    `).join('');
+  }
+
+  const abox = document.getElementById('activity');
+  if (!activity.length) {
+    abox.innerHTML = q
+      ? '<div class="empty-state">По вашему запросу задач агента не найдено.</div>'
+      : '<div class="empty-state"><p>Агент ещё не выполнял задачи. Откройте «Экран ИИ» в чате и поставьте цель.</p><a href="app.html" class="btn btn-ghost btn-sm">Перейти в студию →</a></div>';
+  } else {
+    abox.innerHTML = activity.map(a => `
+      <article class="mem-item">
+        <div class="t">${esc(a.goal)}</div>
+        <div class="d">${fmt(a.ts)} · <span class="mono">${a.steps ?? 0} шагов</span> · сайтов: ${(a.urls || []).length}</div>
+        ${a.final_answer ? `<div class="s">${esc(a.final_answer)}</div>` : ''}
+        ${(a.urls || []).length ? '<div class="sites">' + a.urls.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(host(u))} ↗</a>`).join('') + '</div>' : ''}
+      </article>
+    `).join('');
+  }
+}
+
+async function load() {
+  try {
+    const r = await fetch(API + '/memory/list');
+    if (!r.ok) throw new Error('status ' + r.status);
+    memData = await r.json();
+    document.getElementById('s-learned').textContent = memData.learned_count ?? 0;
+    document.getElementById('s-train').textContent = memData.train_count ?? 0;
+    document.getElementById('s-act').textContent = memData.activity_count ?? 0;
+    document.getElementById('syncTime').textContent = 'обновлено ' + new Date().toLocaleTimeString('ru-RU');
+    render();
+  } catch (e) {
+    document.getElementById('topics').innerHTML = '<div class="empty-state">Не удалось загрузить память. Проверьте соединение с сервером.</div>';
+  }
+}
+
+load();
+setInterval(load, 10000);
+</script>
+</body>
+</html>

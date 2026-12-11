@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Кошелёк участника — Ayvia AI</title>
+<link rel="stylesheet" href="/ayvia.css">
+<style>
+  .page-head {
+    padding: 40px 0 22px;
+  }
+  .page-head h1 {
+    font-size: clamp(30px, 4vw, 42px);
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+  .page-sub {
+    color: var(--muted);
+    font-size: 15.5px;
+    margin-top: 6px;
+  }
+
+  .lookup-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .lookup-row .ayv-input {
+    flex: 1;
+    min-width: 220px;
+  }
+
+  .bal-card {
+    margin-top: 20px;
+    padding: 24px 0 6px;
+    border-top: 1px solid var(--line);
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 16px;
+    align-items: end;
+  }
+  .bal-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: clamp(40px, 6vw, 56px);
+    font-weight: 600;
+    line-height: 1.05;
+    color: var(--gold-bright);
+  }
+  .bal-unit {
+    color: var(--muted);
+    font-size: 14px;
+    margin-top: 6px;
+  }
+  .bal-meta {
+    text-align: right;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .work-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+  .work-head h2 {
+    font-size: 18px;
+    font-weight: 600;
+  }
+  .seg-tabs {
+    display: inline-flex;
+    flex-wrap: wrap;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 4px;
+    gap: 4px;
+  }
+  .seg-tab {
+    background: transparent;
+    border: 0;
+    color: var(--muted);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 6px 11px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: background-color 0.15s, color 0.15s;
+  }
+  .seg-tab:hover { color: var(--text); }
+  .seg-tab.on {
+    background: rgba(230, 194, 86, 0.14);
+    color: var(--gold-bright);
+  }
+
+  .type-label {
+    color: var(--gold);
+    font-weight: 500;
+    font-size: 13.5px;
+  }
+  .empty-note {
+    padding: 22px 0 8px;
+    color: var(--muted);
+    font-size: 14px;
+    text-align: center;
+  }
+
+  @media (max-width: 640px) {
+    .bal-card { grid-template-columns: 1fr; }
+    .bal-meta { text-align: left; }
+  }
+</style>
+</head>
+<body>
+
+<header class="ayv-header">
+  <nav class="ayv-nav">
+    <a class="ayv-brand" href="index.html">AYVIA</a>
+    <div class="ayv-links">
+      <a href="index.html">Главная</a>
+      <a href="app.html">Чат</a>
+      <a href="memory.html">Память ИИ</a>
+      <a href="connect.html">Подключить ПК</a>
+      <a href="wallet.html" class="on">Кошелёк</a>
+    </div>
+    <a href="app.html" class="btn btn-gold btn-sm">Открыть чат →</a>
+  </nav>
+</header>
+
+<main class="wrap-narrow" style="padding-bottom:64px;">
+  <div class="page-head">
+    <div class="kicker">AYVIA CHAIN · БЛОКЧЕЙН-ЖУРНАЛ</div>
+    <h1 class="serif">Мой <span class="gold-text">кошелёк</span></h1>
+    <p class="page-sub">Проверьте баланс кредитов и историю выполненных задач в распределённой сети.</p>
+  </div>
+
+  <section class="panel" style="margin-bottom:20px;">
+    <div class="lookup-row">
+      <input id="wid" class="ayv-input" placeholder="Введите ID участника (например, worker-1)" onkeydown="if(event.key==='Enter')load()">
+      <button type="button" class="btn btn-gold" onclick="load()">Показать</button>
+      <button type="button" class="btn btn-ghost" onclick="genWorkerId()">Создать ID</button>
+    </div>
+
+    <div class="bal-card" id="bal" style="display:none;">
+      <div>
+        <div class="bal-unit" style="margin-top:0;margin-bottom:6px;">Баланс за выполненную работу</div>
+        <div class="bal-num" id="credits">0</div>
+        <div class="bal-unit">кредитов на счёте</div>
+      </div>
+      <div class="bal-meta">
+        <div>ID: <span class="mono" id="balId" style="color:var(--text);">—</span></div>
+        <div style="margin-top:4px;">Операций: <span class="mono" id="balOps">0</span></div>
+      </div>
+    </div>
+
+    <p id="hint" style="margin-top:12px;font-size:13.5px;color:var(--muted);">Введите ваш ID участника и нажмите «Показать» или создайте новый ID.</p>
+  </section>
+
+  <section class="panel" id="workPanel" style="display:none;">
+    <div class="work-head">
+      <h2>История начислений</h2>
+      <div class="seg-tabs" role="tablist" aria-label="Фильтр операций">
+        <button type="button" class="seg-tab on" onclick="setTypeFilter('all', this)">Все</button>
+        <button type="button" class="seg-tab" onclick="setTypeFilter('inference', this)">ИИ</button>
+        <button type="button" class="seg-tab" onclick="setTypeFilter('training', this)">Обучение</button>
+        <button type="button" class="seg-tab" onclick="setTypeFilter('code', this)">Код</button>
+        <button type="button" class="seg-tab" onclick="setTypeFilter('search', this)">Поиск</button>
+      </div>
+    </div>
+
+    <div style="overflow-x:auto;">
+      <table class="ayv-table">
+        <thead>
+          <tr>
+            <th>Тип работы</th>
+            <th class="num">Объём</th>
+            <th class="num">Кредиты</th>
+            <th>Время</th>
+          </tr>
+        </thead>
+        <tbody id="work"></tbody>
+      </table>
+    </div>
+    <div class="empty-note" id="workEmpty" style="display:none;">По выбранному фильтру записей пока нет.</div>
+  </section>
+
+  <section class="panel" id="emptyHintCard" style="display:none;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
+      <div>
+        <div style="font-weight:600;margin-bottom:4px;">Начислений для этого ID пока нет</div>
+        <div style="color:var(--muted);font-size:13.5px;">Подключите свой компьютер в режиме обучения или проверки, чтобы начать получать кредиты.</div>
+      </div>
+      <a href="connect.html" class="btn btn-ghost btn-sm">Подключить ПК →</a>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const API = (() => {
+  const p = new URLSearchParams(location.search).get('api');
+  if (p) {
+    localStorage.setItem('ayvia_api', p.replace(/\/+$/, ''));
+    history.replaceState({}, '', location.pathname);
+  }
+  return localStorage.getItem('ayvia_api') || '';
+})();
+
+const types = {
+  inference: 'обслуживание ИИ',
+  training: 'обучение',
+  validation: 'проверка',
+  rlhf: 'оценка ответов',
+  code: 'код и проекты',
+  mobile: 'мобильное приложение',
+  search: 'веб-поиск',
+  learn: 'веб-обучение',
+  image: 'генерация картинки',
+  slides: 'презентация',
+  spend: 'списание'
+};
+
+let allRows = [];
+let typeFilter = 'all';
+
+function esc(s) {
+  return String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+function fmtTs(t) {
+  try { return new Date(t * 1000).toLocaleString('ru-RU'); } catch (e) { return ''; }
+}
+
+function genWorkerId() {
+  const rand = Math.random().toString(36).slice(2, 6);
+  $('wid').value = 'ayv-' + rand + '-' + String(Date.now()).slice(-4);
+  load();
+}
+
+function setTypeFilter(filter, btn) {
+  typeFilter = filter;
+  document.querySelectorAll('.seg-tab').forEach(b => b.classList.remove('on'));
+  if (btn) btn.classList.add('on');
+  renderTable();
+}
+
+function renderTable() {
+  const rows = allRows.filter(r => {
+    if (typeFilter === 'all') return true;
+    if (typeFilter === 'code') return r.work_type === 'code' || r.work_type === 'mobile';
+    return r.work_type === typeFilter;
+  });
+
+  const tb = $('work');
+  tb.innerHTML = '';
+  rows.slice(0, 30).forEach(r => {
+    const tr = document.createElement('tr');
+    const label = types[r.work_type] || r.work_type || 'задача';
+    tr.innerHTML =
+      '<td><span class="type-label">' + esc(label) + '</span></td>' +
+      '<td class="num">' + esc(r.units ?? '') + '</td>' +
+      '<td class="num" style="color:var(--gold-bright);">+' + esc(r.credits ?? '') + '</td>' +
+      '<td style="color:var(--muted);font-size:13px;">' + esc(fmtTs(r.ts)) + '</td>';
+    tb.appendChild(tr);
+  });
+
+  $('workEmpty').style.display = rows.length ? 'none' : 'block';
+}
+
+async function load() {
+  const id = $('wid').value.trim();
+  if (!id) return;
+  localStorage.setItem('ayvia_wid', id);
+  $('hint').textContent = 'Загружаю баланс…';
+
+  try {
+    const res = await fetch(API + '/balance/' + encodeURIComponent(id));
+    const b = await res.json();
+    $('credits').textContent = b.credits ?? 0;
+    $('balId').textContent = id;
+    $('bal').style.display = 'grid';
+    $('hint').textContent = '';
+  } catch (e) {
+    $('hint').textContent = 'Не удалось получить баланс. Проверьте соединение с сервером.';
+    return;
+  }
+
+  try {
+    const l = await (await fetch(API + '/ledger')).json();
+    const rows = [];
+    (l.blocks || []).forEach(bl => (bl.records || []).forEach(r => {
+      if (r.worker_id === id) rows.push(r);
+    }));
+    rows.reverse();
+    allRows = rows;
+    $('balOps').textContent = rows.length;
+    $('workPanel').style.display = rows.length ? 'block' : 'none';
+    $('emptyHintCard').style.display = rows.length ? 'none' : 'block';
+    renderTable();
+  } catch (e) {}
+}
+
+const saved = localStorage.getItem('ayvia_wid');
+if (saved) {
+  $('wid').value = saved;
+  load();
+}
+
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey && e.altKey && e.shiftKey && (e.key === 'Tab' || e.code === 'Tab' || (e.key || '').toLowerCase() === 'a')) {
+    e.preventDefault();
+    location.href = 'admin.html';
+  }
+});
+</script>
+</body>
+</html>

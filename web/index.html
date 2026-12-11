@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AYVIA AI — интеллектуальная студия и сеть обучения</title>
+<meta name="description" content="Профессиональный ИИ-помощник: чат, генерация кода и мобильных приложений с интерактивным превью, веб-обучение и сеть воркеров.">
+<link rel="stylesheet" href="/ayvia.css">
+<style>
+  /* Mobile quick drawer for header */
+  .mob-nav-btn { display: none; }
+  .mob-drawer {
+    display: none;
+    border-top: 1px solid var(--line);
+    background: var(--surface);
+    padding: 12px 24px 18px;
+  }
+  .mob-drawer.open { display: flex; flex-direction: column; gap: 10px; }
+  .mob-drawer a { padding: 8px 0; color: var(--muted); font-size: 15px; border-bottom: 1px solid var(--line); }
+  .mob-drawer a.on { color: var(--gold); }
+  @media (max-width: 820px) {
+    .mob-nav-btn { display: inline-flex; }
+  }
+
+  /* Hero */
+  .hero {
+    padding: 64px 0 56px;
+    display: grid;
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: 44px;
+    align-items: stretch;
+  }
+  .hero-copy {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .hero h1 {
+    font-size: clamp(38px, 5.4vw, 60px);
+    line-height: 1.06;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+    margin-bottom: 18px;
+  }
+  .hero-sub {
+    color: var(--muted);
+    font-size: 18px;
+    line-height: 1.65;
+    max-width: 520px;
+    margin-bottom: 28px;
+  }
+  .hero-cta {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 26px;
+  }
+  .hero-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .hero-meta span strong {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .hero-media {
+    position: relative;
+    border-radius: 18px;
+    overflow: hidden;
+    border: 1px solid var(--line-gold);
+    background: radial-gradient(circle at 60% 35%, rgba(230, 194, 86, 0.14), #0d1018 72%);
+    min-height: 360px;
+    display: flex;
+    align-items: stretch;
+  }
+  .hero-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .hero-media::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(8, 9, 13, 0.05) 45%, rgba(8, 9, 13, 0.82) 100%);
+    pointer-events: none;
+  }
+  .hero-caption {
+    position: absolute;
+    left: 20px;
+    right: 20px;
+    bottom: 18px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 13px;
+    color: var(--text);
+  }
+  .hero-caption-sub {
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+
+  /* Live Metrics Strip */
+  .metrics-strip {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    margin-bottom: 64px;
+    overflow: hidden;
+  }
+  .metric-cell {
+    padding: 20px 22px;
+    border-right: 1px solid var(--line);
+  }
+  .metric-cell:last-child { border-right: 0; }
+  .metric-val {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 28px;
+    font-weight: 600;
+    color: var(--gold-bright);
+    line-height: 1.2;
+  }
+  .metric-lbl {
+    font-size: 13px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+
+  /* Section & Bento Capabilities */
+  .sec-head {
+    max-width: 620px;
+    margin-bottom: 28px;
+  }
+  .sec-head h2 {
+    font-size: clamp(28px, 3.8vw, 40px);
+    line-height: 1.15;
+    font-weight: 700;
+    margin-bottom: 10px;
+    text-wrap: balance;
+  }
+  .sec-head p {
+    color: var(--muted);
+    font-size: 16.5px;
+  }
+
+  .bento {
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    gap: 16px;
+    margin-bottom: 68px;
+  }
+  .bento-card {
+    grid-column: span 5;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 26px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 16px;
+    transition: border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .bento-card.wide { grid-column: span 7; }
+  .bento-card:hover {
+    border-color: var(--line-gold);
+    transform: translateY(-2px);
+  }
+  .bento-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .bento-num {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--gold);
+  }
+  .bento-ico {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: rgba(230, 194, 86, 0.1);
+    color: var(--gold);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .bento-ico svg { width: 19px; height: 19px; }
+  .bento-card h3 {
+    font-size: 20px;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .bento-card p {
+    color: var(--muted);
+    font-size: 14.5px;
+    line-height: 1.6;
+  }
+  .bento-link {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--gold);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .bento-link:hover { color: var(--gold-bright); }
+
+  /* Conversion Band */
+  .conv-band {
+    background: linear-gradient(120deg, rgba(230, 194, 86, 0.1), rgba(16, 18, 24, 0.96) 62%);
+    border: 1px solid var(--line-gold);
+    border-radius: 18px;
+    padding: 40px 36px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    flex-wrap: wrap;
+    margin-bottom: 64px;
+  }
+  .conv-band h2 {
+    font-size: clamp(26px, 3.2vw, 34px);
+    line-height: 1.2;
+    margin-bottom: 6px;
+  }
+  .conv-band p {
+    color: var(--muted);
+    font-size: 15.5px;
+    max-width: 520px;
+  }
+  .conv-actions {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  @media (max-width: 960px) {
+    .hero { grid-template-columns: 1fr; padding: 40px 0 36px; gap: 28px; }
+    .hero-media { min-height: 260px; }
+    .metrics-strip { grid-template-columns: repeat(2, 1fr); }
+    .metric-cell:nth-child(2n) { border-right: 0; }
+    .metric-cell:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+    .bento-card, .bento-card.wide { grid-column: span 12; }
+  }
+  @media (max-width: 560px) {
+    .metrics-strip { grid-template-columns: 1fr; }
+    .metric-cell { border-right: 0; border-bottom: 1px solid var(--line); }
+    .metric-cell:last-child { border-bottom: 0; }
+    .conv-band { padding: 28px 22px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="ayv-header">
+  <nav class="ayv-nav">
+    <a class="ayv-brand" href="index.html">AYVIA</a>
+    <div class="ayv-links">
+      <a href="index.html" class="on">Главная</a>
+      <a href="app.html">Чат</a>
+      <a href="memory.html">Память ИИ</a>
+      <a href="connect.html">Подключить ПК</a>
+      <a href="wallet.html">Кошелёк</a>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;">
+      <button type="button" class="btn btn-ghost btn-sm mob-nav-btn" id="mobBtn" aria-label="Меню" aria-expanded="false">Меню</button>
+      <a href="app.html" class="btn btn-gold btn-sm">Открыть чат →</a>
+    </div>
+  </nav>
+  <div class="mob-drawer" id="mobDrawer">
+    <a href="index.html" class="on">Главная</a>
+    <a href="app.html">Чат и студия</a>
+    <a href="memory.html">Память ИИ</a>
+    <a href="connect.html">Подключить ПК</a>
+    <a href="wallet.html">Кошелёк</a>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <div class="hero-copy">
+      <div class="kicker">AYVIA AI · ПЛАТФОРМА НА СВОЁМ СЕРВЕРЕ</div>
+      <h1>Профессиональный <span class="gold-text serif">ИИ-помощник</span> для кода, знаний и автоматизации</h1>
+      <p class="hero-sub">
+        Общайтесь голосом и текстом, создавайте сайты и мобильные приложения с живым предпросмотром, обучайте систему на веб-источниках и контролируйте данные на собственном сервере.
+      </p>
+      <div class="hero-cta">
+        <a href="app.html" class="btn btn-gold">Открыть чат →</a>
+        <a href="connect.html" class="btn btn-ghost">Подключить ПК для обучения</a>
+      </div>
+      <div class="hero-meta">
+        <span><strong>Превью</strong> ПК и смартфон</span>
+        <span>·</span>
+        <span><strong>Память</strong> SQLite WAL</span>
+        <span>·</span>
+        <span><strong>Голос</strong> RU / HY / EN</span>
+      </div>
+    </div>
+
+    <div class="hero-media">
+      <img
+        src="/src/assets/images/ayvia_hero_studio_1796997946086.jpg"
+        alt="Объёмная золотая геометрическая призма Ayvia AI на тёмном матовом фоне"
+        referrerpolicy="no-referrer"
+        onerror="this.style.display='none'"
+      >
+      <div class="hero-caption">
+        <div>
+          <div style="font-weight:600;">Ayvia Studio</div>
+          <div class="hero-caption-sub">Код · Изображения · Поиск · Автоагент</div>
+        </div>
+        <a href="app.html" class="btn btn-ghost btn-sm">Запустить</a>
+      </div>
+    </div>
+  </section>
+
+  <section aria-label="Статистика сети">
+    <div class="metrics-strip">
+      <div class="metric-cell">
+        <div class="metric-val" id="mBlocks">0</div>
+        <div class="metric-lbl">Блоков в Ayvia Chain</div>
+      </div>
+      <div class="metric-cell">
+        <div class="metric-val" id="mPart">0</div>
+        <div class="metric-lbl">Участников сети</div>
+      </div>
+      <div class="metric-cell">
+        <div class="metric-val" id="mTopics">0</div>
+        <div class="metric-lbl">Тем изучено в памяти</div>
+      </div>
+      <div class="metric-cell">
+        <div class="metric-val" id="mTrain">0</div>
+        <div class="metric-lbl">Примеров для обучения</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="sec-head">
+      <div class="kicker">ВОЗМОЖНОСТИ СТУДИИ</div>
+      <h2>Единое рабочее пространство вместо десятка разрозненных утилит</h2>
+      <p>Каждый инструмент связан с общей базой знаний и журналом вознаграждений.</p>
+    </div>
+
+    <div class="bento">
+      <article class="bento-card wide">
+        <div>
+          <div class="bento-top">
+            <span class="bento-num">01.</span>
+            <span class="bento-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+            </span>
+          </div>
+          <h3>Чат, генерация кода и превью ПК / Телефон</h3>
+          <p>Пишите задачу — ассистент собирает готовый сайт, веб-сервис или мобильное PWA-приложение, сразу открывая интерактивный предпросмотр в режиме компьютера или смартфона с выгрузкой в ZIP.</p>
+        </div>
+        <a href="app.html" class="bento-link">Перейти в рабочую студию →</a>
+      </article>
+
+      <article class="bento-card">
+        <div>
+          <div class="bento-top">
+            <span class="bento-num">02.</span>
+            <span class="bento-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a4 4 0 0 0-4 4v1a3 3 0 0 0-3 3v1a3 3 0 0 0 3 3h1v6h6v-6h1a3 3 0 0 0 3-3v-1a3 3 0 0 0-3-3V6a4 4 0 0 0-4-4z"/></svg>
+            </span>
+          </div>
+          <h3>Память ИИ и веб-обучение</h3>
+          <p>Попросите изучить тему — Ayvia соберёт факты с проверенных источников, сохранит конспект в SQLite и запомнит шаги автономного агента.</p>
+        </div>
+        <a href="memory.html" class="bento-link">Открыть память ИИ →</a>
+      </article>
+
+      <article class="bento-card">
+        <div>
+          <div class="bento-top">
+            <span class="bento-num">03.</span>
+            <span class="bento-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+            </span>
+          </div>
+          <h3>Голос, зрение, изображения и слайды</h3>
+          <p>Диктуйте запросы на русском, армянском или английском, перетаскивайте скриншоты в диалог, генерируйте картинки и собирайте презентации в один клик.</p>
+        </div>
+        <a href="app.html" class="bento-link">Попробовать в чате →</a>
+      </article>
+
+      <article class="bento-card wide">
+        <div>
+          <div class="bento-top">
+            <span class="bento-num">04.</span>
+            <span class="bento-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+            </span>
+          </div>
+          <h3>Подключение ПК и прозрачный кошелёк</h3>
+          <p>Подключите видеокарту или процессор к обучению и проверке ответов. Все выполненные задачи фиксируются в журнале Ayvia Chain, а баланс доступен по вашему ID участника.</p>
+        </div>
+        <div style="display:flex;gap:18px;flex-wrap:wrap;">
+          <a href="connect.html" class="bento-link">Подключить компьютер →</a>
+          <a href="wallet.html" class="bento-link" style="color:var(--text);">Проверить кошелёк →</a>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section>
+    <div class="conv-band">
+      <div>
+        <div class="kicker">БЫСТРЫЙ СТАРТ</div>
+        <h2>Откройте студию <span class="gold-text serif">Ayvia AI</span> прямо сейчас</h2>
+        <p>Начните диалог, соберите первый проект с живым превью или подключите свой компьютер к сети обучения.</p>
+      </div>
+      <div class="conv-actions">
+        <a href="app.html" class="btn btn-gold">Открыть чат →</a>
+        <a href="memory.html" class="btn btn-ghost">Посмотреть память</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="ayv-footer">
+  <div class="wrap ayv-footer-inner">
+    <div><span class="serif" style="font-size:18px;font-weight:700;letter-spacing:0.14em;color:var(--text);">AYVIA</span> · © 2026 Ереван, Армения</div>
+    <div style="display:flex;gap:20px;flex-wrap:wrap;">
+      <a href="app.html">Чат</a>
+      <a href="memory.html">Память ИИ</a>
+      <a href="connect.html">Подключить ПК</a>
+      <a href="wallet.html">Кошелёк</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+const mobBtn = document.getElementById('mobBtn');
+const mobDrawer = document.getElementById('mobDrawer');
+if (mobBtn && mobDrawer) {
+  mobBtn.addEventListener('click', () => {
+    const open = mobDrawer.classList.toggle('open');
+    mobBtn.setAttribute('aria-expanded', String(open));
+  });
+}
+
+(async function loadLiveStats() {
+  try {
+    const [statsRes, memRes] = await Promise.allSettled([
+      fetch('/stats').then(r => r.ok ? r.json() : null),
+      fetch('/memory/list').then(r => r.ok ? r.json() : null),
+    ]);
+    const stats = statsRes.status === 'fulfilled' ? statsRes.value : null;
+    const mem = memRes.status === 'fulfilled' ? memRes.value : null;
+    if (stats) {
+      document.getElementById('mBlocks').textContent = stats.blocks ?? 0;
+      document.getElementById('mPart').textContent = stats.participants ?? 0;
+    }
+    if (mem) {
+      document.getElementById('mTopics').textContent = mem.learned_count ?? 0;
+      document.getElementById('mTrain').textContent = mem.train_count ?? 0;
+    }
+  } catch (e) {}
+})();
+
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey && e.altKey && e.shiftKey && (e.key === 'Tab' || e.code === 'Tab' || (e.key || '').toLowerCase() === 'a')) {
+    e.preventDefault();
+    location.href = 'admin.html';
+  }
+});
+</script>
+</body>
+</html>

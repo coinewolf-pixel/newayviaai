@@ -1,0 +1,436 @@
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { getSetting, setSetting } from './database.ts';
+
+export const SYSTEM_PROMPT =
+  'Ты — Ayvia AI, дружелюбный и честный помощник. ' +
+  'Отвечай СТРОГО на языке пользователя (русский, армянский или английский), ' +
+  'понятно и по делу. Если чего-то не знаешь — так и скажи, не выдумывай.';
+
+export interface ChatContentPart {
+  type?: string;
+  text?: string;
+  image_url?: { url?: string };
+}
+
+export interface ChatMessage {
+  role: string;
+  content: string | ChatContentPart[];
+}
+
+interface ProviderDef {
+  label: string;
+  base_url: string;
+  model: string;
+  vision: boolean;
+  needs_key: boolean;
+}
+
+export const PROVIDERS: Record<string, ProviderDef> = {
+  gemini: {
+    label: 'Google Gemini',
+    base_url: 'https://generativelanguage.googleapis.com/v1beta/openai/',
+    model: 'gemini-4-hydrogen',
+    vision: true,
+    needs_key: true,
+  },
+  openai: {
+    label: 'OpenAI (GPT)',
+    base_url: 'https://api.openai.com/v1',
+    model: 'gpt-4o-mini',
+    vision: true,
+    needs_key: true,
+  },
+  xai: {
+    label: 'Grok (xAI)',
+    base_url: 'https://api.x.ai/v1',
+    model: 'grok-2-vision-1212',
+    vision: true,
+    needs_key: true,
+  },
+  anthropic: {
+    label: 'Claude (Anthropic)',
+    base_url: 'https://api.anthropic.com/v1/',
+    model: 'claude-3-5-sonnet-20241022',
+    vision: true,
+    needs_key: true,
+  },
+  deepseek: {
+    label: 'DeepSeek',
+    base_url: 'https://api.deepseek.com/v1',
+    model: 'deepseek-chat',
+    vision: false,
+    needs_key: true,
+  },
+  openrouter: {
+    label: 'OpenRouter (любые модели)',
+    base_url: 'https://openrouter.ai/api/v1',
+    model: 'openai/gpt-4o-mini',
+    vision: true,
+    needs_key: true,
+  },
+  local: {
+    label: 'Локальный Qwen (Ollama)',
+    base_url: 'http://localhost:11434/v1',
+    model: 'qwen2.5:7b',
+    vision: false,
+    needs_key: false,
+  },
+  custom: {
+    label: 'Другой (OpenAI-совместимый)',
+    base_url: '',
+    model: '',
+    vision: false,
+    needs_key: true,
+  },
+};
+
+const MEDIA_PROVIDERS: Record<string, { label: string }> = {
+  elevenlabs: { label: 'ElevenLabs (голос)' },
+  heygen: { label: 'HeyGen (видео-аватар)' },
+};
+
+const ENV_KEYS: Record<string, string> = {
+  gemini: 'GEMINI_API_KEY',
+  openai: 'OPENAI_API_KEY',
+  xai: 'XAI_API_KEY',
+  anthropic: 'ANTHROPIC_API_KEY',
+  deepseek: 'DEEPSEEK_API_KEY',
+  openrouter: 'OPENROUTER_API_KEY',
+};
+
+interface AIState {
+  primary: string;
+  providers: Record<string, { api_key?: string; model?: string; base_url?: string }>;
+  media: Record<string, { api_key?: string }>;
+  voice: string;
+  local_vision: string;
+  image_engine: string;
+}
+
+const DEFAULT_STATE: AIState = {
+  primary: 'gemini',
+  providers: {},
+  media: {},
+  voice: 'irina',
+  local_vision: '',
+  image_engine: 'pollinations',
+};
+
+function loadState(): AIState {
+  const saved = getSetting<Partial<AIState>>('providers_state');
+  if (!saved || typeof saved !== 'object') return { ...DEFAULT_STATE };
+  return {
+    primary: saved.primary || 'gemini',
+    providers: saved.providers || {},
+    media: saved.media || {},
+    voice: saved.voice || 'irina',
+    local_vision: saved.local_vision || '',
+    image_engine: saved.image_engine || 'pollinations',
+  };
+}
+
+const state: AIState = loadState();
+
+function saveState(): void {
+  setSetting('providers_state', state);
+}
+
+function keyFor(p: string): string {
+  const saved = state.providers[p]?.api_key;
+  if (saved) return saved;
+  if (p === 'local') return process.env.AYVIA_API_KEY || 'ollama';
+  const envName = ENV_KEYS[p];
+  return envName ? (process.env[envName] || '').trim() : '';
+}
+
+function baseFor(p: string): string {
+  return state.providers[p]?.base_url || PROVIDERS[p]?.base_url || '';
+}
+
+function modelFor(p: string): string {
+  return state.providers[p]?.model || PROVIDERS[p]?.model || '';
+}
+
+export function isConfigured(p: string): boolean {
+  const def = PROVIDERS[p];
+  if (!def) return false;
+  if (!def.needs_key) return true;
+  return Boolean(keyFor(p) && baseFor(p));
+}
+
+function effectivePrimary(): string {
+  if (isConfigured(state.primary)) return state.primary;
+  if (isConfigured('gemini')) return 'gemini';
+  for (const id of Object.keys(PROVIDERS)) {
+    if (PROVIDERS[id].needs_key && isConfigured(id)) return id;
+  }
+  return 'gemini';
+}
+
+export function getVoice(): string {
+  return state.voice;
+}
+
+export function setVoice(v: string) {
+  state.voice = v || 'irina';
+  saveState();
+}
+
+export function setLocalVision(m: string) {
+  state.local_vision = m || '';
+  saveState();
+}
+
+export function getImageEngine(): string {
+  return state.image_engine || 'pollinations';
+}
+
+export function setImageEngine(eng: string) {
+  state.image_engine = eng === 'comfyui' ? 'comfyui' : 'pollinations';
+  saveState();
+}
+
+export function setProvider(
+  provider: string,
+  opts: { api_key?: string | null; model?: string | null; base_url?: string | null }
+) {
+  if (provider in MEDIA_PROVIDERS) {
+    state.media[provider] = state.media[provider] || {};
+    if (opts.api_key) state.media[provider].api_key = opts.api_key.trim();
+    saveState();
+    return;
+  }
+  if (!(provider in PROVIDERS)) {
+    throw new Error(`Неизвестный провайдер: ${provider}`);
+  }
+  state.providers[provider] = state.providers[provider] || {};
+  if (opts.api_key) state.providers[provider].api_key = opts.api_key.trim();
+  if (opts.model) state.providers[provider].model = opts.model.trim();
+  if (opts.base_url !== undefined && opts.base_url !== null) {
+    state.providers[provider].base_url = opts.base_url.trim().replace(/\/+$/, '');
+  }
+  saveState();
+}
+
+export function setPrimary(provider: string) {
+  if (!(provider in PROVIDERS)) {
+    throw new Error(`Неизвестный провайдер: ${provider}`);
+  }
+  state.primary = provider;
+  saveState();
+}
+
+export function getConfig() {
+  const p = effectivePrimary();
+  return {
+    provider: p,
+    base_url: baseFor(p),
+    model: modelFor(p),
+    has_key: Boolean(keyFor(p)),
+  };
+}
+
+export function setConfig(baseUrl?: string | null, apiKey?: string | null, model?: string | null) {
+  setProvider('custom', { base_url: baseUrl, api_key: apiKey, model });
+  if (baseUrl || apiKey) setPrimary('custom');
+}
+
+export function providersStatus() {
+  const primary = effectivePrimary();
+  const visionProvider = isConfigured('gemini')
+    ? 'gemini'
+    : Object.keys(PROVIDERS).find((id) => PROVIDERS[id].vision && isConfigured(id)) || null;
+
+  return {
+    primary,
+    vision_provider: visionProvider,
+    local_vision: state.local_vision,
+    local_vision_models: ['moondream', 'llava', 'qwen2.5-vl'],
+    voice: state.voice,
+    voices: ['irina', 'dmitri', 'ruslan', 'armenian'],
+    voices_ready: [],
+    image_engine: state.image_engine,
+    providers: Object.entries(PROVIDERS).map(([id, def]) => ({
+      id,
+      label: def.label,
+      vision: def.vision,
+      needs_key: def.needs_key,
+      configured: isConfigured(id),
+      is_primary: id === primary,
+      model: modelFor(id),
+      base_url: id === 'custom' ? baseFor(id) : '',
+    })),
+    media: Object.entries(MEDIA_PROVIDERS).map(([id, def]) => ({
+      id,
+      label: def.label,
+      configured: Boolean(state.media[id]?.api_key),
+    })),
+  };
+}
+
+function getGeminiClient(apiKeyOverride?: string): GoogleGenAI {
+  const apiKey = apiKeyOverride || process.env.GEMINI_API_KEY || keyFor('gemini');
+  if (!apiKey) {
+    throw new Error('GEMINI_API_KEY не задан. Добавь ключ в Settings > Secrets.');
+  }
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
+function parseDataUrl(url: string): { mimeType: string; data: string } | null {
+  const m = url.match(/^data:([^;]+);base64,(.+)$/s);
+  if (!m) return null;
+  return { mimeType: m[1], data: m[2] };
+}
+
+function extractTextFromMessage(msg: ChatMessage): string {
+  if (typeof msg.content === 'string') return msg.content;
+  if (Array.isArray(msg.content)) {
+    return msg.content
+      .filter((p) => p && p.type === 'text' && p.text)
+      .map((p) => p.text!)
+      .join(' ');
+  }
+  return '';
+}
+
+async function callGemini(
+  messages: ChatMessage[],
+  opts?: { systemInstruction?: string; fast?: boolean }
+): Promise<string> {
+  const ai = getGeminiClient();
+  const sysParts: string[] = [];
+  if (opts?.systemInstruction) sysParts.push(opts.systemInstruction);
+
+  const contents: Array<{
+    role: 'user' | 'model';
+    parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }>;
+  }> = [];
+
+  for (const m of messages) {
+    if (m.role === 'system') {
+      const txt = extractTextFromMessage(m);
+      if (txt) sysParts.push(txt);
+      continue;
+    }
+    const role: 'user' | 'model' = m.role === 'assistant' || m.role === 'model' ? 'model' : 'user';
+    const parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [];
+
+    if (typeof m.content === 'string') {
+      if (m.content) parts.push({ text: m.content });
+    } else if (Array.isArray(m.content)) {
+      for (const p of m.content) {
+        if (!p) continue;
+        if (p.type === 'text' && p.text) {
+          parts.push({ text: p.text });
+        } else if (p.type === 'image_url' && p.image_url?.url) {
+          const parsed = parseDataUrl(p.image_url.url);
+          if (parsed) {
+            parts.push({ inlineData: parsed });
+          } else if (p.image_url.url.startsWith('http')) {
+            try {
+              const imgResp = await fetch(p.image_url.url, { signal: AbortSignal.timeout(15000) });
+              if (imgResp.ok) {
+                const buf = Buffer.from(await imgResp.arrayBuffer());
+                const ct = imgResp.headers.get('content-type') || 'image/jpeg';
+                parts.push({ inlineData: { mimeType: ct.split(';')[0], data: buf.toString('base64') } });
+              }
+            } catch {
+              parts.push({ text: `[Image: ${p.image_url.url}]` });
+            }
+          }
+        }
+      }
+    }
+
+    if (parts.length > 0) {
+      contents.push({ role, parts });
+    }
+  }
+
+  if (contents.length === 0) {
+    contents.push({ role: 'user', parts: [{ text: 'Привет' }] });
+  }
+
+  const systemInstruction = sysParts.length > 0 ? sysParts.join('\n\n') : SYSTEM_PROMPT;
+  const model = 'gemini-4-hydrogen';
+
+  const response = await ai.models.generateContent({
+    model,
+    contents,
+    config: {
+      systemInstruction,
+      ...(opts?.fast ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
+    },
+  });
+
+  return (response.text || '').trim();
+}
+
+async function callOpenAICompat(providerId: string, messages: ChatMessage[]): Promise<string> {
+  const baseUrl = baseFor(providerId).replace(/\/+$/, '');
+  const apiKey = keyFor(providerId);
+  const model = modelFor(providerId);
+  if (!baseUrl || !apiKey) {
+    throw new Error(`Провайдер ${providerId} не настроен`);
+  }
+
+  const msgs = messages.some((m) => m.role === 'system')
+    ? messages
+    : [{ role: 'system', content: SYSTEM_PROMPT }, ...messages];
+
+  const resp = await fetch(`${baseUrl}/chat/completions`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model,
+      messages: msgs,
+    }),
+    signal: AbortSignal.timeout(120000),
+  });
+
+  if (!resp.ok) {
+    const errText = await resp.text();
+    throw new Error(`${providerId} HTTP ${resp.status}: ${errText.slice(0, 200)}`);
+  }
+
+  const data = (await resp.json()) as {
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+  return (data.choices?.[0]?.message?.content || '').trim();
+}
+
+export async function chat(
+  messages: ChatMessage[],
+  opts?: { vision?: boolean; systemInstruction?: string; fast?: boolean }
+): Promise<string> {
+  const primary = effectivePrimary();
+
+  if (primary === 'gemini' || opts?.vision) {
+    if (isConfigured('gemini')) {
+      return callGemini(messages, opts);
+    }
+  }
+
+  if (primary !== 'gemini' && primary !== 'local' && isConfigured(primary)) {
+    try {
+      return await callOpenAICompat(primary, messages);
+    } catch (err) {
+      if (isConfigured('gemini')) {
+        return callGemini(messages, opts);
+      }
+      throw err;
+    }
+  }
+
+  return callGemini(messages, opts);
+}
