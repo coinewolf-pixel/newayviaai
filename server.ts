@@ -209,6 +209,13 @@ app.post('/chat', async (req: Request, res: Response) => {
 
 app.post('/chat/stream', async (req: Request, res: Response) => {
   const messages = (req.body?.messages || []) as ChatMessage[];
+  if (hasImage(messages)) {
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.write(`data: ${JSON.stringify({ redirect: 'assistant' })}\n\n`);
+    return res.end();
+  }
   const authUser = getAuthUser(req);
   const servedBy = (req.body?.served_by as string | undefined) || authUser?.wallet_id;
   const sessionId = req.body?.session_id ? String(req.body.session_id) : undefined;
