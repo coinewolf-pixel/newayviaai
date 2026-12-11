@@ -30,12 +30,26 @@
     gap: 14px;
     margin-bottom: 24px;
   }
+  @keyframes memStaggerIn {
+    from {
+      opacity: 0;
+      transform: translateY(14px) scale(0.988);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
   .stat-card {
     background: var(--surface);
     border: 1px solid var(--line);
     border-radius: var(--radius);
     padding: 18px 20px;
+    animation: memStaggerIn 0.52s cubic-bezier(0.16, 1, 0.3, 1) both;
   }
+  .stat-card:nth-child(1) { animation-delay: 0ms; }
+  .stat-card:nth-child(2) { animation-delay: 65ms; }
+  .stat-card:nth-child(3) { animation-delay: 130ms; }
   .stat-card .n {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
@@ -118,9 +132,14 @@
     border: 1px solid var(--line);
     border-radius: var(--radius);
     padding: 18px 20px;
-    transition: border-color 0.16s;
+    transition: border-color 0.16s, transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
   }
-  .mem-item:hover { border-color: var(--line-strong); }
+  .mem-item.stagger-in,
+  .empty-state.stagger-in {
+    animation: memStaggerIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation-delay: calc(var(--i, 0) * 55ms);
+  }
+  .mem-item:hover { border-color: var(--line-gold); }
   .mem-item .t {
     font-size: 16px;
     font-weight: 600;
@@ -168,6 +187,14 @@
     font-size: 14px;
   }
   .empty-state p { margin-bottom: 14px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .stat-card,
+    .mem-item.stagger-in,
+    .empty-state.stagger-in {
+      animation: none !important;
+    }
+  }
 
   @media (max-width: 700px) {
     .stats-grid { grid-template-columns: 1fr; }
@@ -255,6 +282,7 @@
 const API = localStorage.getItem('ayvia_api') || '';
 let memData = { topics: [], activity: [], learned_count: 0, train_count: 0, activity_count: 0 };
 let activeTab = 'all';
+let lastDataSignature = '';
 
 function fmt(ts) {
   if (!ts) return '';
@@ -273,9 +301,10 @@ function setTab(tab, el) {
   if (el) el.classList.add('on');
   document.getElementById('secTopics').style.display = (tab === 'all' || tab === 'topics') ? 'block' : 'none';
   document.getElementById('secActivity').style.display = (tab === 'all' || tab === 'activity') ? 'block' : 'none';
+  render(true);
 }
 
-function render() {
+function render(animate = true) {
   const q = (document.getElementById('memSearch').value || '').trim().toLowerCase();
 
   const topics = (memData.topics || []).filter(t => {
@@ -293,14 +322,16 @@ function render() {
   document.getElementById('topicsCount').textContent = `${topics.length} записей`;
   document.getElementById('activityCount').textContent = `${activity.length} записей`;
 
+  const animCls = animate ? ' stagger-in' : '';
+
   const tbox = document.getElementById('topics');
   if (!topics.length) {
     tbox.innerHTML = q
-      ? '<div class="empty-state">По вашему запросу тем не найдено.</div>'
-      : '<div class="empty-state"><p>Пока ничего не изучено. Попросите в чате: «изучи в интернете про …».</p><a href="app.html" class="btn btn-gold btn-sm">Открыть чат →</a></div>';
+      ? `<div class="empty-state${animCls}" style="--i:0">По вашему запросу тем не найдено.</div>`
+      : `<div class="empty-state${animCls}" style="--i:0"><p>Пока ничего не изучено. Попросите в чате: «изучи в интернете про …».</p><a href="app.html" class="btn btn-gold btn-sm">Открыть чат →</a></div>`;
   } else {
-    tbox.innerHTML = topics.map(t => `
-      <article class="mem-item">
+    tbox.innerHTML = topics.map((t, idx) => `
+      <article class="mem-item${animCls}" style="--i:${Math.min(idx, 12)}">
         <div class="t">${esc(t.topic)}</div>
         <div class="d">${fmt(t.ts)} · источников: ${(t.sources || []).length}</div>
         <div class="s">${esc(t.summary)}${t.summary && t.summary.length >= 400 ? '…' : ''}</div>
@@ -312,11 +343,12 @@ function render() {
   const abox = document.getElementById('activity');
   if (!activity.length) {
     abox.innerHTML = q
-      ? '<div class="empty-state">По вашему запросу задач агента не найдено.</div>'
-      : '<div class="empty-state"><p>Агент ещё не выполнял задачи. Откройте «Экран ИИ» в чате и поставьте цель.</p><a href="app.html" class="btn btn-ghost btn-sm">Перейти в студию →</a></div>';
+      ? `<div class="empty-state${animCls}" style="--i:0">По вашему запросу задач агента не найдено.</div>`
+      : `<div class="empty-state${animCls}" style="--i:0"><p>Агент ещё не выполнял задачи. Откройте «Экран ИИ» в чате и поставьте цель.</p><a href="app.html" class="btn btn-ghost btn-sm">Перейти в студию →</a></div>`;
   } else {
-    abox.innerHTML = activity.map(a => `
-      <article class="mem-item">
+    const offset = activeTab === 'all' ? Math.min(topics.length, 4) : 0;
+    abox.innerHTML = activity.map((a, idx) => `
+      <article class="mem-item${animCls}" style="--i:${Math.min(idx + offset, 14)}">
         <div class="t">${esc(a.goal)}</div>
         <div class="d">${fmt(a.ts)} · <span class="mono">${a.steps ?? 0} шагов</span> · сайтов: ${(a.urls || []).length}</div>
         ${a.final_answer ? `<div class="s">${esc(a.final_answer)}</div>` : ''}
@@ -326,23 +358,28 @@ function render() {
   }
 }
 
-async function load() {
+async function load(isAutoPoll = false) {
   try {
     const r = await fetch(API + '/memory/list');
     if (!r.ok) throw new Error('status ' + r.status);
-    memData = await r.json();
+    const nextData = await r.json();
+    const sig = JSON.stringify([nextData.learned_count, nextData.train_count, nextData.activity_count, (nextData.topics || []).length, (nextData.activity || []).length, nextData.topics?.[0]?.ts, nextData.activity?.[0]?.ts]);
+    memData = nextData;
     document.getElementById('s-learned').textContent = memData.learned_count ?? 0;
     document.getElementById('s-train').textContent = memData.train_count ?? 0;
     document.getElementById('s-act').textContent = memData.activity_count ?? 0;
     document.getElementById('syncTime').textContent = 'обновлено ' + new Date().toLocaleTimeString('ru-RU');
-    render();
+    if (!isAutoPoll || sig !== lastDataSignature) {
+      lastDataSignature = sig;
+      render(true);
+    }
   } catch (e) {
-    document.getElementById('topics').innerHTML = '<div class="empty-state">Не удалось загрузить память. Проверьте соединение с сервером.</div>';
+    document.getElementById('topics').innerHTML = '<div class="empty-state stagger-in" style="--i:0">Не удалось загрузить память. Проверьте соединение с сервером.</div>';
   }
 }
 
-load();
-setInterval(load, 10000);
+load(false);
+setInterval(() => load(true), 10000);
 </script>
 </body>
 </html>
