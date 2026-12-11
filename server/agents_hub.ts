@@ -118,7 +118,7 @@ export async function dispatchToBotTeam(
         mime: edited.mime,
         prompt: userText,
         engine: edited.engine,
-        answer: `${bot.badge}: Готово!`,
+        prompt: `${bot.badge}: ${userText || 'Раскраска готова'}`,
         bot: bot.name,
         creditAction: 'image_edit',
         creditAmount: 1.5,
@@ -129,7 +129,7 @@ export async function dispatchToBotTeam(
       return {
         type: 'image',
         ...gen,
-        answer: `${bot.badge}: Картинка готова!`,
+        prompt: `${bot.badge}: ${userText}`,
         bot: bot.name,
         creditAction: 'image',
         creditAmount: 1.0,
