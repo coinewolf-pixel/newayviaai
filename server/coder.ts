@@ -58,6 +58,25 @@ function parseMarkerFiles(raw: string): {
     }
   }
 
+
+  if (files.length === 0) {
+    const fenceRe = /```(html|css|js|javascript|ts|tsx|py|python|json)\s*\n([\s\(\S\)]*?)```/gi;
+    let m: RegExpExecArray | null;
+    let idx = 1;
+    while ((m = fenceRe.exec(raw)) !== null) {
+      const lang = m[1].toLowerCase();
+      const body = m[2].trim();
+      if (!body) continue;
+      let fname = `file_${idx}.txt`;
+      if (lang === 'html') fname = files.some(f => f.path === 'index.html') ? `page_${idx}.html` : 'index.html';
+      else if (lang === 'css') fname = 'styles.css';
+      else if (lang === 'js' || lang === 'javascript') fname = 'app.js';
+      else if (lang === 'py' || lang === 'python') fname = 'main.py';
+      else if (lang === 'json') fname = 'data.json';
+      files.push({ path: fname, content: body + '\n' });
+      idx++;
+    }
+  }
   return { project, note, files };
 }
 

@@ -109,7 +109,7 @@ interface AIState {
 }
 
 const DEFAULT_STATE: AIState = {
-  primary: 'gemini',
+  primary: 'local',
   providers: {},
   media: {},
   voice: 'irina',
@@ -167,11 +167,11 @@ export function isConfigured(p: string): boolean {
 
 function effectivePrimary(): string {
   if (isConfigured(state.primary)) return state.primary;
-  if (isConfigured('gemini')) return 'gemini';
+  if (isConfigured('gemini')) return 'local';
   for (const id of Object.keys(PROVIDERS)) {
     if (PROVIDERS[id].needs_key && isConfigured(id)) return id;
   }
-  return 'gemini';
+  return 'local';
 }
 
 export function getVoice(): string {
@@ -486,17 +486,32 @@ async function* callGeminiStream(
   if (tail) yield tail;
 }
 
-async function callOpenAICompat(providerId: string, messages: ChatMessage[]): Promise<string> {
+
+function pickSmartModel(providerId: string, messages: ChatMessage[], vision?: boolean): string {
+  const baseModel = modelFor(providerId);
+  if (providerId !== 'local') return baseModel;
+  const hasImg = Boolean(vision) || messages.some(m => Array.isArray(m.content) && m.content.some(x => x?.type === 'image_url'));
+  if (hasImg) return process.env.OLLAMA_VISION_MODEL || 'qwen2.5vl:7b';
+  const lastTxt = [...messages].reverse().find(m => m.role === 'user' && typeof m.content === 'string');
+  const q = String(lastTxt?.content || '').toLowerCase();
+  if (/\b(код|code|сайт|лендинг|html|css|react|python|скрипт|бот|api)\b/.test(q)) {
+    return process.env.CODER_MODEL || 'qwen2.5-coder:7b';
+  }
+  return baseModel;
+}
+
+async function callOpenAICompat(providerId: string, messages: ChatMessage[], vision?: boolean, sysInst?: string): Promise<string> {
   const baseUrl = baseFor(providerId).replace(/\/+$/, '');
   const apiKey = keyFor(providerId);
-  const model = modelFor(providerId);
+  const model = pickSmartModel(providerId, messages, vision);
   if (!baseUrl || !apiKey) {
     throw new Error(`Провайдер ${providerId} не настроен`);
   }
 
+  const activeSys = sysInst || SYSTEM_PROMPT;
   const msgs = messages.some((m) => m.role === 'system')
     ? messages
-    : [{ role: 'system', content: SYSTEM_PROMPT }, ...messages];
+    : [{ role: 'system', content: activeSys }, ...messages];
 
   const resp = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
@@ -508,7 +523,7 @@ async function callOpenAICompat(providerId: string, messages: ChatMessage[]): Pr
       model,
       messages: msgs,
     }),
-    signal: AbortSignal.timeout(120000),
+    signal: AbortSignal.timeout(300000),
   });
 
   if (!resp.ok) {
@@ -526,18 +541,21 @@ async function callOpenAICompat(providerId: string, messages: ChatMessage[]): Pr
 
 async function* callOpenAICompatStream(
   providerId: string,
-  messages: ChatMessage[]
+  messages: ChatMessage[],
+  vision?: boolean,
+  sysInst?: string
 ): AsyncGenerator<string, void, unknown> {
   const baseUrl = baseFor(providerId).replace(/\/+$/, '');
   const apiKey = keyFor(providerId);
-  const model = modelFor(providerId);
+  const model = pickSmartModel(providerId, messages, vision);
   if (!baseUrl || !apiKey) {
     throw new Error(`Провайдер ${providerId} не настроен`);
   }
 
+  const activeSys = sysInst || SYSTEM_PROMPT;
   const msgs = messages.some((m) => m.role === 'system')
     ? messages
-    : [{ role: 'system', content: SYSTEM_PROMPT }, ...messages];
+    : [{ role: 'system', content: activeSys }, ...messages];
 
   const resp = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
@@ -550,7 +568,7 @@ async function* callOpenAICompatStream(
       messages: msgs,
       stream: true,
     }),
-    signal: AbortSignal.timeout(120000),
+    signal: AbortSignal.timeout(300000),
   });
 
   if (!resp.ok || !resp.body) {
@@ -599,15 +617,15 @@ export async function chat(
 ): Promise<string> {
   const primary = effectivePrimary();
 
-  if (primary === 'gemini' || opts?.vision) {
+  if (primary === 'gemini' || (opts?.vision && isConfigured('gemini'))) {
     if (isConfigured('gemini')) {
       return callGemini(messages, opts);
     }
   }
 
-  if (primary !== 'gemini' && primary !== 'local' && isConfigured(primary)) {
+  if (primary !== 'gemini' && isConfigured(primary)) {
     try {
-      return await callOpenAICompat(primary, messages);
+      return await callOpenAICompat(primary, messages, opts?.vision, opts?.systemInstruction);
     } catch (err) {
       if (isConfigured('gemini')) {
         return callGemini(messages, opts);
@@ -625,17 +643,17 @@ export async function* chatStream(
 ): AsyncGenerator<string, void, unknown> {
   const primary = effectivePrimary();
 
-  if (primary === 'gemini' || opts?.vision) {
+  if (primary === 'gemini' || (opts?.vision && isConfigured('gemini'))) {
     if (isConfigured('gemini')) {
       yield* callGeminiStream(messages, opts);
       return;
     }
   }
 
-  if (primary !== 'gemini' && primary !== 'local' && isConfigured(primary)) {
+  if (primary !== 'gemini' && isConfigured(primary)) {
     let yieldedAny = false;
     try {
-      for await (const piece of callOpenAICompatStream(primary, messages)) {
+      for await (const piece of callOpenAICompatStream(primary, messages, opts?.vision, opts?.systemInstruction)) {
         yieldedAny = true;
         yield piece;
       }
