@@ -158,13 +158,9 @@ app.post('/chat', async (req: Request, res: Response) => {
     const servedBy = (req.body?.served_by as string | undefined) || authUser?.wallet_id;
     const vision = hasImage(messages);
     if (vision) {
-      const vRes = await handleVisionMediaBot(messages, lastUserText(messages));
-      if (vRes.mode === 'image_edit' && vRes.imageResult) {
-        creditWork(servedBy, 'image_edit', 1.5, 'VisionMediaBot: редактирование/раскраска фото');
-        return res.json({ ...vRes.imageResult, ok: true, bot: vRes.bot });
-      }
-      creditWork(servedBy, 'vision', 1.0, 'VisionMediaBot: анализ фото');
-      return res.json({ answer: vRes.answer, ok: true, bot: vRes.bot });
+      const vRes = await dispatchToBotTeam(messages, lastUserText(messages), 'vision_media');
+      creditWork(servedBy, String(vRes.creditAction || 'vision'), Number(vRes.creditAmount || 1.0), String(vRes.bot || 'VisionMediaBot'));
+      return res.json({ ...vRes, ok: true });
     }
     const answer = (await chat(messages, { vision })) || '(модель вернула пустой ответ)';
     creditWork(servedBy, 'inference', 1.0, 'обслужил /chat');
