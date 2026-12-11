@@ -17,7 +17,7 @@ import {
   type ChatMessage,
 } from './server/ai.ts';
 import { synthesizeSpeech } from './server/voice.ts';
-import { BOT_TEAM, handleVisionMediaBot } from './server/agents_hub.ts';
+import { BOT_TEAM, dispatchToBotTeam } from './server/agents_hub.ts';
 import {
   classifyIntent,
   extractUrl,
@@ -258,103 +258,22 @@ app.post('/assistant', async (req: Request, res: Response) => {
   const messages = (req.body?.messages || []) as ChatMessage[];
   const authUser = getAuthUser(req);
   const servedBy = (req.body?.served_by as string | undefined) || authUser?.wallet_id;
+  const forcedBot = req.body?.bot as string | undefined;
   const text = lastUserText(messages);
 
-  if (hasImage(messages)) {
-    try {
-      const vRes = await handleVisionMediaBot(messages, text);
-      if (vRes.mode === 'image_edit' && vRes.imageResult) {
-        creditWork(servedBy, 'image_edit', 1.5, 'VisionMediaBot: редактирование/раскраска фото');
-        return res.json({ ...vRes.imageResult, bot: vRes.bot });
-      }
-      creditWork(servedBy, 'vision', 1.0, 'VisionMediaBot: анализ фото');
-      return res.json({ type: 'chat', answer: vRes.answer, bot: vRes.bot });
-    } catch (err) {
-      return res.status(502).json({
-        detail: `ошибка VisionMediaBot: ${err instanceof Error ? err.message : String(err)}`,
-      });
-    }
-  }
-
-  if (isLearnRequest(text)) {
-    try {
-      const rep = await learnTopic(text);
-      creditWork(servedBy, 'learn', 2.0, 'самообучение из интернета');
-      return res.json({ type: 'chat', answer: rep.report || 'Готово.' });
-    } catch (err) {
-      return res.status(502).json({
-        detail: `не удалось изучить тему: ${err instanceof Error ? err.message : String(err)}`,
-      });
-    }
-  }
-
-  if (isMobileRequest(text)) {
-    try {
-      const out = await buildZip(text, messages.slice(0, -1), true);
-      if (out.fallback) {
-        return res.json({ type: 'chat', answer: out.text || 'Готово.' });
-      }
-      creditWork(servedBy, 'mobile', 3.0, 'мобильное приложение');
-      return res.json({ type: 'code', ...out });
-    } catch (err) {
-      return res.status(502).json({
-        detail: `не удалось собрать приложение: ${err instanceof Error ? err.message : String(err)}`,
-      });
-    }
-  }
-
-  const intent = await classifyIntent(text);
   try {
-    if (intent === 'browse') {
-      const url = extractUrl(text);
-      if (url) {
-        const ans = await answerFromUrl(url, text);
-        creditWork(servedBy, 'browse', 1.0, 'анализ сайта');
-        return res.json({ type: 'chat', answer: ans });
-      }
-    }
-    if (intent === 'code') {
-      if (isBigProject(text) && !isBuildCmd(text)) {
-        creditWork(servedBy, 'plan', 1.0, 'план проекта');
-        const plan = await proposeProject(text);
-        return res.json({ type: 'chat', answer: plan });
-      }
-      const out = await buildZip(text, messages.slice(0, -1), false);
-      if (out.fallback) {
-        return res.json({ type: 'chat', answer: out.text || 'Готово.' });
-      }
-      creditWork(servedBy, 'code', 2.0, 'код/zip');
-      return res.json({ type: 'code', ...out });
-    }
-    if (intent === 'image') {
-      const out = await generateImage(text);
-      creditWork(servedBy, 'image', 1.0, 'картинка');
-      return res.json({ type: 'image', ...out });
-    }
-    if (intent === 'search') {
-      const out = await answerWeb(text);
-      creditWork(servedBy, 'search', 1.0, 'поиск');
-      return res.json({ type: 'search', ...out });
-    }
-    if (intent === 'slides') {
-      const out = await makeSlides(text);
-      creditWork(servedBy, 'slides', 2.0, 'презентация');
-      return res.json({ type: 'slides', ...out });
-    }
+    const result = await dispatchToBotTeam(messages, text, forcedBot);
+    const action = String(result.creditAction || 'inference');
+    const amount = Number(result.creditAmount || 1.0);
+    const botName = String(result.bot || 'Ayvia Bot');
+    creditWork(servedBy, action, amount, `${botName}: ${action}`);
+    return res.json(result);
   } catch (err) {
     if (err instanceof DisallowedContentError) {
       return res.status(400).json({ detail: err.message });
     }
-    // fall through to chat
-  }
-
-  try {
-    const answer = await chat(messages);
-    creditWork(servedBy, 'inference', 1.0, 'чат');
-    res.json({ type: 'chat', answer });
-  } catch (err) {
-    res.status(502).json({
-      detail: `ошибка модели: ${err instanceof Error ? err.message : String(err)}`,
+    return res.status(502).json({
+      detail: `ошибка команды ботов: ${err instanceof Error ? err.message : String(err)}`,
     });
   }
 });

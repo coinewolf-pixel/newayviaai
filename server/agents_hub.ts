@@ -1,10 +1,14 @@
 import { chat, type ChatMessage } from './ai.ts';
-import { editImage } from './media.ts';
+import { editImage, generateImage, makeSlides } from './media.ts';
+import { buildZip, proposeProject } from './coder.ts';
+import { answerFromUrl, answerWeb, learnTopic } from './web.ts';
+import { classifyIntent, extractUrl, isBigProject, isBuildCmd, isLearnRequest, isMobileRequest } from './router.ts';
 
-export type BotRoleId = 'dispatcher' | 'coder' | 'vision_media' | 'research' | 'assistant';
+export type BotRoleId = 'auto' | 'coder' | 'vision_media' | 'research' | 'assistant';
 
 export interface BotAgentProfile {
   id: BotRoleId;
+  badge: string;
   name: string;
   model: string;
   description: string;
@@ -12,40 +16,45 @@ export interface BotAgentProfile {
 }
 
 export const BOT_TEAM: Record<BotRoleId, BotAgentProfile> = {
-  dispatcher: {
-    id: 'dispatcher',
-    name: 'Бот-Диспетчер (Dispatcher)',
+  auto: {
+    id: 'auto',
+    badge: '🧠 Dispatcher',
+    name: 'Бот-Диспетчер (Авто-команда)',
     model: 'qwen2.5:3b',
-    description: 'За доли секунды определяет нужного бота и распределяет сложные задачи по команде.',
-    systemPrompt: 'Ты — Бот-Диспетчер Ayvia AI. Быстро распределяй задачи между специалистами: CoderBot, VisionMediaBot, ResearchBot или AssistantBot.',
+    description: 'Автоматически выбирает лучшего бота под вашу задачу.',
+    systemPrompt: 'Ты — координатор команды Ayvia AI.',
   },
   coder: {
     id: 'coder',
-    name: 'Бот-Архитектор и Кодер (CoderBot)',
+    badge: '💻 CoderBot',
+    name: 'Бот-Архитектор и Кодер',
     model: 'qwen2.5-coder:7b',
-    description: 'Создаёт сайты, SaaS, CRM, мобильные приложения и собирает ZIP + cloudflare_dist/.',
-    systemPrompt: 'Ты — CoderBot, Senior Full-Stack архитектор и UI/UX-дизайнер. Пишешь чистый, модульный, готовый к запуску код без заглушек.',
+    description: 'Сайты, SaaS, CRM, мобильные приложения и сборка ZIP + cloudflare_dist/.',
+    systemPrompt: 'Ты — CoderBot, Senior Full-Stack разработчик. Пишешь чистый, рабочий код без заглушек.',
   },
   vision_media: {
     id: 'vision_media',
-    name: 'Бот-Дизайнер и Фото-студия (VisionMediaBot)',
+    badge: '🎨 VisionMediaBot',
+    name: 'Бот-Дизайнер и Фото-студия',
     model: 'qwen2.5vl:7b + ComfyUI',
-    description: 'Генерация изображений, анализ фото и контурные раскраски (ControlNet Lineart) без искажения лица и тела.',
-    systemPrompt: 'Ты — VisionMediaBot, визуальный эксперт и AI-художник. Анализируешь изображения и управляешь генерацией в ComfyUI.',
+    description: 'Генерация картинок, анализ фото и контурные раскраски без искажения лица и тела.',
+    systemPrompt: 'Ты — VisionMediaBot, визуальный эксперт и художник.',
   },
   research: {
     id: 'research',
-    name: 'Бот-Исследователь и Веб-агент (ResearchBot)',
+    badge: '🌐 ResearchBot',
+    name: 'Бот-Исследователь и Веб-агент',
     model: 'Playwright + DuckDuckGo',
-    description: 'Автономно изучает сайты, собирает свежие данные и пополняет базу знаний SQLite.',
-    systemPrompt: 'Ты — ResearchBot, автономный веб-аналитик. Собираешь факты из интернета и формируешь структурированные инженерные конспекты.',
+    description: 'Поиск в интернете, анализ сайтов и самообучение.',
+    systemPrompt: 'Ты — ResearchBot, веб-аналитик. Собираешь факты и делаешь точные выжимки.',
   },
   assistant: {
     id: 'assistant',
-    name: 'Бот-Аналитик и Переводчик (AssistantBot)',
+    badge: '💬 AssistantBot',
+    name: 'Бот-Аналитик и Переводчик',
     model: 'qwen2.5 + Piper TTS',
-    description: 'Ведёт диалог, переводит на армянский/русский/английский, озвучивает ответы и готовит презентации.',
-    systemPrompt: 'Ты — AssistantBot, многоязычный аналитик и переводчик (ARM / RUS / ENG). Отвечаешь чётко, вежливо и по делу.',
+    description: 'Диалог, перевод (ARM / RUS / ENG), презентации и озвучка.',
+    systemPrompt: 'Ты — AssistantBot, многоязычный ассистент (ARM / RUS / ENG). Отвечаешь чётко и вежливо.',
   },
 };
 
@@ -57,24 +66,133 @@ function extractLastImageUrl(messages: ChatMessage[]): string | null {
     const content = messages[i]?.content;
     if (Array.isArray(content)) {
       for (const part of content) {
-        if (part?.type === 'image_url' && part.image_url?.url) {
-          return part.image_url.url;
-        }
+        if (part?.type === 'image_url' && part.image_url?.url) return part.image_url.url;
       }
     }
   }
   return null;
 }
 
-export async function handleVisionMediaBot(messages: ChatMessage[], userText: string) {
+export async function dispatchToBotTeam(
+  messages: ChatMessage[],
+  userText: string,
+  forcedRole?: string
+): Promise<Record<string, unknown>> {
+  const role = (forcedRole && forcedRole in BOT_TEAM ? forcedRole : 'auto') as BotRoleId;
   const imgUrl = extractLastImageUrl(messages);
-  if (imgUrl && RE_IMAGE_EDIT_CMD.test(userText)) {
-    const edited = await editImage(imgUrl, userText);
-    return { bot: BOT_TEAM.vision_media.name, mode: 'image_edit' as const, imageResult: edited };
+
+  // 1. Ветка VisionMediaBot (если есть фото или выбран бот дизайна/картинок)
+  if (imgUrl || role === 'vision_media') {
+    const bot = BOT_TEAM.vision_media;
+    if (imgUrl && (RE_IMAGE_EDIT_CMD.test(userText) || role === 'vision_media')) {
+      const edited = await editImage(imgUrl, userText || 'сделай контурную раскраску');
+      return {
+        type: 'image',
+        url: edited.url,
+        image_b64: edited.image_b64,
+        mime: edited.mime,
+        prompt: userText,
+        engine: edited.engine,
+        answer: `${bot.badge}: Готово!`,
+        bot: bot.name,
+        creditAction: 'image_edit',
+        creditAmount: 1.5,
+      };
+    }
+    if (!imgUrl && role === 'vision_media') {
+      const gen = await generateImage(userText);
+      return {
+        type: 'image',
+        ...gen,
+        answer: `${bot.badge}: Картинка готова!`,
+        bot: bot.name,
+        creditAction: 'image',
+        creditAmount: 1.0,
+      };
+    }
+    const visionAns = await chat(messages, { vision: true, systemInstruction: bot.systemPrompt });
+    return {
+      type: 'chat',
+      answer: `${bot.badge}\n\n${visionAns}`,
+      bot: bot.name,
+      creditAction: 'vision',
+      creditAmount: 1.0,
+    };
   }
-  const answer = await chat(messages, {
-    vision: true,
-    systemInstruction: BOT_TEAM.vision_media.systemPrompt,
-  });
-  return { bot: BOT_TEAM.vision_media.name, mode: 'vision_chat' as const, answer };
+
+  // 2. Ветка ResearchBot (обучение, ссылки, поиск)
+  if (role === 'research' || isLearnRequest(userText)) {
+    const bot = BOT_TEAM.research;
+    if (isLearnRequest(userText)) {
+      const rep = await learnTopic(userText);
+      return { type: 'chat', answer: `${bot.badge}\n\n${rep.report || 'Изучено.'}`, bot: bot.name, creditAction: 'learn', creditAmount: 2.0 };
+    }
+    const url = extractUrl(userText);
+    if (url) {
+      const ans = await answerFromUrl(url, userText);
+      return { type: 'chat', answer: `${bot.badge}\n\n${ans}`, bot: bot.name, creditAction: 'browse', creditAmount: 1.0 };
+    }
+    const webRes = await answerWeb(userText);
+    return { type: 'search', ...webRes, bot: bot.name, creditAction: 'search', creditAmount: 1.0 };
+  }
+
+  // 3. Ветка CoderBot (код, сайты, мобильные приложения, ZIP)
+  if (role === 'coder' || isMobileRequest(userText)) {
+    const bot = BOT_TEAM.coder;
+    const isMob = isMobileRequest(userText);
+    const out = await buildZip(userText, messages.slice(0, -1), isMob);
+    if (out.fallback) {
+      return { type: 'chat', answer: `${bot.badge}\n\n${out.text || 'Готово.'}`, bot: bot.name, creditAction: 'code', creditAmount: 1.0 };
+    }
+    return { type: 'code', ...out, note: `${bot.badge}: ${out.note}`, bot: bot.name, creditAction: isMob ? 'mobile' : 'code', creditAmount: isMob ? 3.0 : 2.0 };
+  }
+
+  // 4. Ветка AssistantBot (если выбран вручную)
+  if (role === 'assistant') {
+    const bot = BOT_TEAM.assistant;
+    const ans = await chat(messages, { systemInstruction: bot.systemPrompt });
+    return { type: 'chat', answer: `${bot.badge}\n\n${ans}`, bot: bot.name, creditAction: 'inference', creditAmount: 1.0 };
+  }
+
+  // 5. Авто-диспетчер (Dispatcher)
+  const intent = await classifyIntent(userText);
+  if (intent === 'browse') {
+    const url = extractUrl(userText);
+    if (url) {
+      const bot = BOT_TEAM.research;
+      const ans = await answerFromUrl(url, userText);
+      return { type: 'chat', answer: `${bot.badge}\n\n${ans}`, bot: bot.name, creditAction: 'browse', creditAmount: 1.0 };
+    }
+  }
+  if (intent === 'code') {
+    const bot = BOT_TEAM.coder;
+    if (isBigProject(userText) && !isBuildCmd(userText)) {
+      const plan = await proposeProject(userText);
+      return { type: 'chat', answer: `${bot.badge}\n\n${plan}`, bot: bot.name, creditAction: 'plan', creditAmount: 1.0 };
+    }
+    const out = await buildZip(userText, messages.slice(0, -1), false);
+    if (out.fallback) {
+      return { type: 'chat', answer: `${bot.badge}\n\n${out.text || 'Готово.'}`, bot: bot.name, creditAction: 'code', creditAmount: 1.0 };
+    }
+    return { type: 'code', ...out, note: `${bot.badge}: ${out.note}`, bot: bot.name, creditAction: 'code', creditAmount: 2.0 };
+  }
+  if (intent === 'image') {
+    const bot = BOT_TEAM.vision_media;
+    const out = await generateImage(userText);
+    return { type: 'image', ...out, bot: bot.name, creditAction: 'image', creditAmount: 1.0 };
+  }
+  if (intent === 'search') {
+    const bot = BOT_TEAM.research;
+    const out = await answerWeb(userText);
+    return { type: 'search', ...out, bot: bot.name, creditAction: 'search', creditAmount: 1.0 };
+  }
+  if (intent === 'slides') {
+    const bot = BOT_TEAM.assistant;
+    const out = await makeSlides(userText);
+    return { type: 'slides', ...out, bot: bot.name, creditAction: 'slides', creditAmount: 2.0 };
+  }
+
+  const bot = BOT_TEAM.assistant;
+  const ans = await chat(messages, { systemInstruction: bot.systemPrompt });
+  return { type: 'chat', answer: `${bot.badge}\n\n${ans}`, bot: bot.name, creditAction: 'inference', creditAmount: 1.0 };
 }
