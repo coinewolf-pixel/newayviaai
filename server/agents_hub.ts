@@ -125,7 +125,6 @@ export async function dispatchToBotTeam(
         type: 'image',
         url: publicUrl,
         prompt: `${bot.badge}: ${userText || 'Раскраска готова'}`,
-        answer: publicUrl ? `${bot.badge}: Контурная раскраска готова!\n\n![Раскраска](${publicUrl})` : `${bot.badge}: Не удалось обработать фото.`,
         engine: edited.engine,
         bot: bot.name,
         creditAction: 'image_edit',
