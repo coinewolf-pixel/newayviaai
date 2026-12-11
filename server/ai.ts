@@ -487,6 +487,30 @@ async function* callGeminiStream(
 }
 
 
+
+function trimVisionHistory(messages: ChatMessage[]): ChatMessage[] {
+  let seenLastImage = false;
+  const out: ChatMessage[] = [];
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (Array.isArray(m.content)) {
+      const hasImg = m.content.some((x) => x?.type === 'image_url');
+      if (hasImg) {
+        if (!seenLastImage) {
+          seenLastImage = true;
+          out.unshift(m);
+        } else {
+          const txtOnly = m.content.filter((x) => x?.type === 'text').map((x) => x.text || '').join(' ');
+          out.unshift({ role: m.role, content: txtOnly || '[Предыдущее фото]' });
+        }
+        continue;
+      }
+    }
+    out.unshift(m);
+  }
+  return out.slice(-8);
+}
+
 function pickSmartModel(providerId: string, messages: ChatMessage[], vision?: boolean): string {
   const baseModel = modelFor(providerId);
   if (providerId !== 'local') return baseModel;
@@ -509,9 +533,10 @@ async function callOpenAICompat(providerId: string, messages: ChatMessage[], vis
   }
 
   const activeSys = sysInst || SYSTEM_PROMPT;
-  const msgs = messages.some((m) => m.role === 'system')
-    ? messages
-    : [{ role: 'system', content: activeSys }, ...messages];
+  const cleanMsgs = trimVisionHistory(messages);
+  const msgs = cleanMsgs.some((m) => m.role === 'system')
+    ? cleanMsgs
+    : [{ role: 'system', content: activeSys }, ...cleanMsgs];
 
   const resp = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
@@ -522,7 +547,8 @@ async function callOpenAICompat(providerId: string, messages: ChatMessage[], vis
     body: JSON.stringify({
       model,
       messages: msgs,
-      max_tokens: 4096,
+      max_tokens: 2048,
+      options: { num_ctx: 8192 },
     }),
     signal: AbortSignal.timeout(720000),
   });
@@ -554,9 +580,10 @@ async function* callOpenAICompatStream(
   }
 
   const activeSys = sysInst || SYSTEM_PROMPT;
-  const msgs = messages.some((m) => m.role === 'system')
-    ? messages
-    : [{ role: 'system', content: activeSys }, ...messages];
+  const cleanMsgs = trimVisionHistory(messages);
+  const msgs = cleanMsgs.some((m) => m.role === 'system')
+    ? cleanMsgs
+    : [{ role: 'system', content: activeSys }, ...cleanMsgs];
 
   const resp = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
@@ -567,7 +594,8 @@ async function* callOpenAICompatStream(
     body: JSON.stringify({
       model,
       messages: msgs,
-      stream: true, max_tokens: 4096,
+      stream: true, max_tokens: 2048,
+      options: { num_ctx: 8192 },
     }),
     signal: AbortSignal.timeout(720000),
   });
