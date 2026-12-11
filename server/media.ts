@@ -1,3 +1,4 @@
+import { execFileSync } from 'child_process';
 import { chat, getImageEngine } from './ai.ts';
 import { comfyImg2Img, comfyColoringBook, comfyTxt2Img } from './comfy.ts';
 
@@ -184,10 +185,9 @@ export async function editImage(imageUrl: string, instruction: string) {
   }
 
   if (/(раскраск|raskrask|nerkir|ներկիր|контур|kontur|обведи|coloring|lineart|чёрно-бел.*рисунок|черно-бел.*рисунок)/i.test(cleanInstr)) {
-    try {
-      const colRes = await comfyColoringBook(imageUrl);
-      return { prompt: cleanInstr, enhanced: 'coloring book lineart', url: colRes.url, image_b64: colRes.image_b64, mime: colRes.mime, engine: colRes.engine, checkpoint: colRes.checkpoint, instruction, type: 'image' };
-    } catch {}
+    const b64Out = execFileSync('python3', ['server/make_coloring.py'], { input: imageUrl, encoding: 'utf-8', maxBuffer: 50 * 1024 * 1024 });
+    const dataUrl = `data:image/png;base64,${b64Out.trim()}`;
+    return { prompt: cleanInstr, enhanced: 'coloring book lineart', url: dataUrl, image_b64: b64Out.trim(), mime: 'image/png', engine: 'ayvia-lineart', checkpoint: 'pillow-edges', instruction, type: 'image' };
   }
 
   // 2. Vision description fallback (for FAL_KEY or when ComfyUI is offline)
