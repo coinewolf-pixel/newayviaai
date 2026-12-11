@@ -8,3 +8,4 @@ coverage/
 !.env.example
 data/ayvia.db*
 data/last_preview/
+data/workspace/
