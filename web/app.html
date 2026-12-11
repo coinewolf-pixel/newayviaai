@@ -2741,5 +2741,19 @@ refreshAuthSession();
 <script src="/preview_widget.js"></script>
 <script src="/voice_widget.js"></script>
 <script src="/agent_widget.js"></script>
-</body>
+<script>
+(function(){
+  const obs = new MutationObserver(() => {
+    document.querySelectorAll('div, p').forEach(el => {
+      if (el.children.length === 0 && el.textContent && el.textContent.includes('/generated/coloring_')) {
+        const m = el.textContent.match(/(\/generated\/coloring_\d+\.png)/);
+        if (m) {
+          el.innerHTML = '🎨 <b>VisionMediaBot: Контурная раскраска готова!</b><br><img src="' + m[1] + '" style="max-width:340px;border-radius:12px;margin-top:10px;border:1px solid #3f3f46;"><br><a href="' + m[1] + '" download style="display:inline-block;margin-top:8px;padding:6px 12px;background:#f59e0b;color:#000;border-radius:8px;font-weight:600;text-decoration:none;font-size:12px;">⬇ Скачать раскраску</a>';
+        }
+      }
+    });
+  });
+  obs.observe(document.body, { childList: true, subtree: true });
+})();
+</script></body>
 </html>
