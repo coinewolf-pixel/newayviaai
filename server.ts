@@ -18,6 +18,7 @@ import {
 } from './server/ai.ts';
 import { synthesizeSpeech } from './server/voice.ts';
 import { BOT_TEAM, dispatchToBotTeam } from './server/agents_hub.ts';
+import { startAutoTrainer, getTrainerStatus, addTrainingTopics, runOneTrainingCycle } from './server/auto_trainer.ts';
 import {
   classifyIntent,
   extractUrl,
@@ -634,6 +635,26 @@ app.get('/google/status', (_req, res) => {
 app.all(/^\/(github|auth\/google|google)\/.*$/, (_req, res) => {
   res.status(501).json({ error: 'Not yet migrated', detail: 'Интеграция не подключена в этом окружении' });
 });
+
+
+// --- Background Auto-Trainer (ResearchBot) ---
+app.get('/trainer/status', (_req, res) => {
+  res.json({ ok: true, ...getTrainerStatus() });
+});
+
+app.post('/trainer/topics', (req: Request, res: Response) => {
+  const raw = req.body?.topics;
+  const list = Array.isArray(raw) ? raw.map(String) : typeof raw === 'string' ? raw.split('\n') : [];
+  const updated = addTrainingTopics(list);
+  res.json({ ok: true, total_topics: updated.length, topics: updated });
+});
+
+app.post('/trainer/run-now', async (_req: Request, res: Response) => {
+  const out = await runOneTrainingCycle();
+  res.json(out);
+});
+
+startAutoTrainer(45);
 
 const PORT = 3000;
 app.listen(PORT, '0.0.0.0', () => {
