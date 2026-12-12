@@ -1,4 +1,4 @@
-<!doctype html><html lang="ru"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/><title>AYVIA AI</title><link rel="manifest" href="/manifest.json"/><link rel="icon" href="/icon.svg"/><style>:root{--bg:#060913;--sb:#090d19;--cd:rgba(15,22,38,.88);--bd:rgba(255,255,255,.12);--gd:#f5b942;--tx:#f8fafc;--mt:#94a3b8}*{box-sizing:border-box}html,body{margin:0;padding:0;height:100dvh;width:100vw;overflow:hidden;font-family:system-ui,sans-serif;background:radial-gradient(circle at 60% 30%,#0e1c3d 0%,var(--bg) 65%);color:var(--tx)}.layout{display:flex;height:100dvh}.sidebar{width:240px;background:var(--sb);border-right:1px solid var(--bd);display:flex;flex-direction:column;padding:18px 12px;z-index:50;transition:transform .25s}.brand{display:flex;align-items:center;gap:10px;padding:4px 8px 18px;font-weight:800;font-size:19px}.brand span{color:var(--gd)}.nav-list{display:flex;flex-direction:column;gap:6px;flex:1}.nav-item{padding:11px 14px;border-radius:12px;color:var(--mt);font-size:14px;cursor:pointer;border:1px solid transparent;background:transparent;text-align:left}.nav-item.active{color:#fff;background:rgba(245,185,66,.22);border-color:rgba(245,185,66,.55)}.main{flex:1;display:flex;flex-direction:column;position:relative;min-width:0}.topbar{height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--bd)}.m-btn{display:none;background:transparent;border:1px solid var(--bd);color:var(--tx);border-radius:8px;padding:6px 10px;font-size:18px}.btn-g{padding:8px 14px;border-radius:999px;border:none;background:linear-gradient(135deg,#f5b942,#d99316);color:#090d19;font-size:13px;font-weight:700;cursor:pointer;margin-left:auto}.scroll{flex:1;overflow-y:auto;padding:20px 14px 120px;display:flex;flex-direction:column;align-items:center}.hero{margin:auto;text-align:center;max-width:580px}.hero h1{margin:8px 0 0;font-size:21px;font-weight:500}.hero .bt{font-size:38px;font-weight:800;margin:4px 0 10px}.hero .bt span{color:var(--gd)}.hero p{color:var(--mt);font-size:14px;margin:0 0 18px}.qgrid{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.qchip{padding:8px 13px;border-radius:999px;border:1px solid var(--bd);background:var(--cd);color:var(--tx);font-size:13px;cursor:pointer}.msgs{width:100%;max-width:800px;display:flex;flex-direction:column;gap:12px}.msg{padding:12px 16px;border-radius:16px;line-height:1.5;font-size:15px;max-width:88%;white-space:pre-wrap;word-wrap:break-word}.msg.user{align-self:flex-end;background:#1d4ed8}.msg.bot{align-self:flex-start;background:var(--cd);border:1px solid var(--bd)}.msg img{max-width:100%;border-radius:10px;margin-top:8px}.cwrap{position:absolute;bottom:0;left:0;right:0;padding:10px 12px 16px;background:linear-gradient(to top,var(--bg) 80%,transparent);display:flex;flex-direction:column;align-items:center}.comp{width:100%;max-width:800px;display:flex;align-items:center;gap:6px;background:#0d1322;border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:6px 8px 6px 14px}.comp input{flex:1;background:transparent;border:none;outline:none;color:#fff;font-size:16px;min-width:0}.ibtn{width:34px;height:34px;border-radius:50%;border:none;background:transparent;color:var(--mt);font-size:17px;cursor:pointer}.sbtn{width:38px;height:38px;border-radius:50%;border:none;background:#f5b942;color:#090d19;font-size:16px;font-weight:700;cursor:pointer}@media(max-width:768px){.sidebar{position:fixed;top:0;bottom:0;left:0;transform:translateX(-100%)}.sidebar.open{transform:translateX(0)}.m-btn{display:inline-flex}.hero .bt{font-size:30px}}</style></head><body><div class="layout"><aside class="sidebar" id="sb"><div class="brand"><svg width="48" height="48" viewBox="0 0 64 64" fill="none"><path d="M32 6L6 56H20L32 31L44 56H58L32 6Z" fill="#f5b942"/><path d="M32 37L23 56H41L32 37Z" fill="#d97706"/></svg><div>AYVIA <span>AI</span></div></div><div class="nav-list"><button class="nav-item active" onclick="sm(this,'chat','Напишите ваш запрос...')">🏠 Главная</button><button class="nav-item" onclick="sm(this,'code','Опишите сайт или код...')">💻 Код</button><button class="nav-item" onclick="sm(this,'image','Опишите картинку или раскраску...')">🖼️ Картинки</button><button class="nav-item" onclick="sm(this,'search','Что найти в интернете?')">🔍 Поиск</button><button class="nav-item" onclick="sm(this,'analyst','Запрос на аналитику...')">📊 Аналитика</button></div></aside><main class="main"><header class="topbar"><button class="m-btn" onclick="tog()">☰</button><button class="btn-g" onclick="openAuthModal()">Войти</button></header><div class="scroll" id="sc"><div class="hero" id="hero"><svg width="48" height="48" viewBox="0 0 64 64" fill="none"><path d="M32 6L6 56H20L32 31L44 56H58L32 6Z" fill="#f5b942"/><path d="M32 37L23 56H41L32 37Z" fill="#d97706"/></svg><h1>Добро пожаловать в</h1><div class="bt">AYVIA <span>AI</span></div><p>Ваш умный помощник для общения, создания кода, раскрасок, аналитики и поиска.</p><div class="qgrid"><button class="qchip" onclick="qa('Создай современный лендинг на HTML')">💻 Создать сайт</button><button class="qchip" onclick="mode='image';qa('Нарисуй раскраску: милый котёнок')">🎨 Раскраска</button><button class="qchip" onclick="qa('На каких языках ты говоришь?')">✨ Возможности</button></div></div><div class="msgs" id="msgs"></div></div><div class="cwrap"><form class="comp" onsubmit="send(event)"><span style="color:#f5b942">✨</span><input id="fi" type="file" accept="image/*" style="display:none" onchange="hf(event)"/><input id="pi" type="text" placeholder="Напишите ваш запрос..." autocomplete="off"/><button type="button" class="ibtn" onclick="document.getElementById('fi').click()">📎</button><select id="vlang" title="Язык микрофона" style="background:transparent;border:none;color:#f5b942;font-size:12px;font-weight:700;cursor:pointer;outline:none"><option value="hy-AM" style="background:#090d19">ՀԱՅ</option><option value="ru-RU" style="background:#090d19">РУС</option><option value="en-US" style="background:#090d19">ENG</option></select><button type="button" class="ibtn" id="mb" onclick="voice()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg></button><button type="submit" class="sbtn">➤</button></form></div></main></div><script>var mode='chat',imgUrl='';function voice(){
+<!doctype html><html lang="ru"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/><title>AYVIA AI</title><link rel="manifest" href="/manifest.json"/><link rel="icon" href="/icon.svg"/><style>:root{--bg:#060913;--sb:#090d19;--cd:rgba(15,22,38,.88);--bd:rgba(255,255,255,.12);--gd:#f5b942;--tx:#f8fafc;--mt:#94a3b8}*{box-sizing:border-box}html,body{margin:0;padding:0;height:100dvh;width:100vw;overflow:hidden;font-family:system-ui,sans-serif;background:radial-gradient(circle at 60% 30%,#0e1c3d 0%,var(--bg) 65%);color:var(--tx)}.layout{display:flex;height:100dvh}.sidebar{width:240px;background:var(--sb);border-right:1px solid var(--bd);display:flex;flex-direction:column;padding:18px 12px;z-index:50;transition:transform .25s}.brand{display:flex;align-items:center;gap:10px;padding:4px 8px 18px;font-weight:800;font-size:19px}.brand span{color:var(--gd)}.nav-list{display:flex;flex-direction:column;gap:6px;flex:1}.nav-item{padding:11px 14px;border-radius:12px;color:var(--mt);font-size:14px;cursor:pointer;border:1px solid transparent;background:transparent;text-align:left}.nav-item.active{color:#fff;background:rgba(245,185,66,.22);border-color:rgba(245,185,66,.55)}.main{flex:1;display:flex;flex-direction:column;position:relative;min-width:0}.topbar{height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--bd)}.m-btn{display:none;background:transparent;border:1px solid var(--bd);color:var(--tx);border-radius:8px;padding:6px 10px;font-size:18px}.btn-g{padding:8px 14px;border-radius:999px;border:none;background:linear-gradient(135deg,#f5b942,#d99316);color:#090d19;font-size:13px;font-weight:700;cursor:pointer;margin-left:auto}.scroll{flex:1;overflow-y:auto;padding:20px 14px 120px;display:flex;flex-direction:column;align-items:center}.hero{margin:auto;text-align:center;max-width:580px}.hero h1{margin:8px 0 0;font-size:21px;font-weight:500}.hero .bt{font-size:38px;font-weight:800;margin:4px 0 10px}.hero .bt span{color:var(--gd)}.hero p{color:var(--mt);font-size:14px;margin:0 0 18px}.qgrid{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.qchip{padding:8px 13px;border-radius:999px;border:1px solid var(--bd);background:var(--cd);color:var(--tx);font-size:13px;cursor:pointer}.msgs{width:100%;max-width:800px;display:flex;flex-direction:column;gap:12px}.msg{padding:12px 16px;border-radius:16px;line-height:1.5;font-size:15px;max-width:88%;white-space:pre-wrap;word-wrap:break-word}.msg.user{align-self:flex-end;background:#1d4ed8}.msg.bot{align-self:flex-start;background:var(--cd);border:1px solid var(--bd)}.msg img{max-width:100%;border-radius:10px;margin-top:8px}.cwrap{position:absolute;bottom:0;left:0;right:0;padding:10px 12px 16px;background:linear-gradient(to top,var(--bg) 80%,transparent);display:flex;flex-direction:column;align-items:center}.comp{width:100%;max-width:800px;display:flex;align-items:center;gap:6px;background:#0d1322;border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:6px 8px 6px 14px}.comp input{flex:1;background:transparent;border:none;outline:none;color:#fff;font-size:16px;min-width:0}.ibtn{width:34px;height:34px;border-radius:50%;border:none;background:transparent;color:var(--mt);font-size:17px;cursor:pointer}.sbtn{width:38px;height:38px;border-radius:50%;border:none;background:#f5b942;color:#090d19;font-size:16px;font-weight:700;cursor:pointer}@media(max-width:768px){.sidebar{position:fixed;top:0;bottom:0;left:0;transform:translateX(-100%)}.sidebar.open{transform:translateX(0)}.m-btn{display:inline-flex}.hero .bt{font-size:30px}}</style></head><body><div class="layout"><aside class="sidebar" id="sb"><div class="brand"><svg width="48" height="48" viewBox="0 0 64 64" fill="none"><path d="M32 6L6 56H20L32 31L44 56H58L32 6Z" fill="#f5b942"/><path d="M32 37L23 56H41L32 37Z" fill="#d97706"/></svg><div>AYVIA <span>AI</span></div></div><div class="nav-list"><button class="nav-item active" onclick="sm(this,'chat','Напишите ваш запрос...')">🏠 Главная</button><button class="nav-item" onclick="sm(this,'code','Опишите сайт или код...')">💻 Код</button><button class="nav-item" onclick="sm(this,'image','Опишите картинку или раскраску...')">🖼️ Картинки</button><button class="nav-item" onclick="sm(this,'search','Что найти в интернете?')">🔍 Поиск</button><button class="nav-item" onclick="sm(this,'analyst','Запрос на аналитику...')">📊 Аналитика</button></div></aside><main class="main"><header class="topbar"><button class="m-btn" onclick="tog()">☰</button><button class="btn-g" onclick="openAuthModal()">Войти</button></header><div class="scroll" id="sc"><div class="hero" id="hero"><svg width="48" height="48" viewBox="0 0 64 64" fill="none"><path d="M32 6L6 56H20L32 31L44 56H58L32 6Z" fill="#f5b942"/><path d="M32 37L23 56H41L32 37Z" fill="#d97706"/></svg><h1>Добро пожаловать в</h1><div class="bt">AYVIA <span>AI</span></div><p>Ваш умный помощник для общения, создания кода, раскрасок, аналитики и поиска.</p><div class="qgrid"><button class="qchip" onclick="qa('Создай современный лендинг на HTML')">💻 Создать сайт</button><button class="qchip" onclick="mode='image';qa('Нарисуй раскраску: милый котёнок')">🎨 Раскраска</button><button class="qchip" onclick="qa('На каких языках ты говоришь?')">✨ Возможности</button></div></div><div class="msgs" id="msgs"></div></div><div class="cwrap"><form class="comp" onsubmit="send(event)"><span style="color:#f5b942">✨</span><input id="fi" type="file" accept="image/*" style="display:none" onchange="hf(event)"/><input id="pi" type="text" placeholder="Напишите ваш запрос..." autocomplete="off"/><button type="button" class="ibtn" onclick="document.getElementById('fi').click()">📎</button><select id="vlang" onchange="applyUiLang(this.value)" title="Язык микрофона" style="background:transparent;border:none;color:#f5b942;font-size:12px;font-weight:700;cursor:pointer;outline:none"><option value="hy-AM" style="background:#090d19">ՀԱՅ</option><option value="ru-RU" style="background:#090d19">РУС</option><option value="en-US" style="background:#090d19">ENG</option></select><button type="button" class="ibtn" id="mb" onclick="voice()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg></button><button type="submit" class="sbtn">➤</button></form></div></main></div><script>var mode='chat',imgUrl='';function voice(){
   var S=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!S){alert('Используйте Chrome или Safari для голоса');return;}
   var r=new S(), mb=document.getElementById('mb'), pi=document.getElementById('pi');
@@ -19,15 +19,24 @@
   r.onend=function(){mb.style.color='';pi.placeholder='Напишите ваш запрос...';};
   r.start();
 }var ttsOn=true;
-function speakText(txt){
+function speakText(t){
   if(!ttsOn||!('speechSynthesis'in window))return;
   window.speechSynthesis.cancel();
-  var clean=txt.replace(/[*#_`]/g,'').slice(0,500);
-  var u=new SpeechSynthesisUtterance(clean);
-  if(/[\u0530-\u058F]/.test(clean))u.lang='hy-AM';
-  else if(/[\u0400-\u04FF]/.test(clean))u.lang='ru-RU';
+  var c=String(t||'')
+    .replace(/```[\s\(\S\)]*?```/g,' ')
+    .replace(/[*#_~`|<>\[\](){}•—–-]+/g,' ')
+    .replace(/https?:\/\/\S+/g,' ')
+    .replace(/\s+([.,!?;:])/g,'$1')
+    .replace(/\.{2,}/g,'.')
+    .replace(/\s+/g,' ')
+    .trim()
+    .slice(0,600);
+  if(!c||/^[.,!?;:\s]+$/.test(c))return;
+  var u=new SpeechSynthesisUtterance(c);
+  if(/[\u0530-\u058F]/.test(c))u.lang='hy-AM';
+  else if(/[\u0400-\u04FF]/.test(c))u.lang='ru-RU';
   else u.lang='en-US';
-  u.rate=1.02;
+  u.rate=1.0;
   window.speechSynthesis.speak(u);
 }
 function togTts(){
@@ -47,6 +56,65 @@ function onVoiceTierChange(sel){
     sel.value='standard';
     localStorage.setItem('ayvia_voice_tier','standard');
   }
+}
+
+
+var UI_I18N={
+  'hy-AM':{
+    nav:['Գլխավոր','Չատ','Կոդ','Նկարներ','Տեսանյութ','Որոնում','Վերլուծություն'],
+    h1:'Բարի գալուստ',
+    sub:'Ձեր խելացի օգնականը շփման, ծրագրավորման, գունազարդման էջերի, վերլուծության և որոնման համար:',
+    q1:'Ստեղծել կայք', q1p:'Ստեղծիր ժամանակակից կայք HTML-ով',
+    q2:'Գունազարդում', q2p:'Նկարիր մանկական գունազարդում՝ սիրուն կատվիկ',
+    q3:'Հնարավորություններ', q3p:'Ի՞նչ կարող ես անել ինձ համար',
+    ph:'Գրեք ձեր հարցումը...',
+    login:'Մուտք',
+    styleLbl:'Պատասխանների ոճը',
+    voiceLbl:'Ձայնային հնչյունավորում'
+  },
+  'ru-RU':{
+    nav:['Главная','Чат','Код','Картинки','Видео','Поиск','Аналитика'],
+    h1:'Добро пожаловать в',
+    sub:'Ваш умный помощник для общения, создания кода, раскрасок, аналитики и поиска.',
+    q1:'Создать сайт', q1p:'Создай современный лендинг на HTML',
+    q2:'Раскраска', q2p:'Нарисуй детскую раскраску: милый котёнок',
+    q3:'Հայերեն', q3p:'Բարև, ինչպե՞ս կարող ես օգնել ինձ:',
+    ph:'Напишите ваш запрос...',
+    login:'Войти',
+    styleLbl:'Стиль ответов ИИ',
+    voiceLbl:'Голос озвучки ИИ'
+  },
+  'en-US':{
+    nav:['Home','Chat','Code','Images','Video','Search','Analytics'],
+    h1:'Welcome to',
+    sub:'Your smart assistant for chat, coding, coloring pages, analytics, and web search.',
+    q1:'Build Website', q1p:'Create a modern landing page in HTML',
+    q2:'Coloring Page', q2p:'Draw a kids coloring page: cute kitten',
+    q3:'Capabilities', q3p:'What can you help me with?',
+    ph:'Write your message...',
+    login:'Sign In',
+    styleLbl:'Reply Style',
+    voiceLbl:'AI Voice'
+  }
+};
+function applyUiLang(lang){
+  var d=UI_I18N[lang]||UI_I18N['ru-RU'];
+  localStorage.setItem('ayvia_ui_lang',lang);
+  var navs=document.querySelectorAll('.nav-list .nav-item');
+  navs.forEach(function(btn,idx){
+    if(!d.nav[idx])return;
+    var svg=btn.querySelector('svg');
+    btn.textContent=' '+d.nav[idx];
+    if(svg)btn.prepend(svg);
+  });
+  var h1=document.querySelector('#hero h1'); if(h1)h1.textContent=d.h1;
+  var sub=document.querySelector('#hero p'); if(sub)sub.textContent=d.sub;
+  var qchips=document.querySelectorAll('#hero .qchip');
+  if(qchips[0]){var s0=qchips[0].querySelector('svg');qchips[0].textContent=' '+d.q1;if(s0)qchips[0].prepend(s0);qchips[0].onclick=function(){qa(d.q1p);};}
+  if(qchips[1]){var s1=qchips[1].querySelector('svg');qchips[1].textContent=' '+d.q2;if(s1)qchips[1].prepend(s1);qchips[1].onclick=function(){mode='image';qa(d.q2p);};}
+  if(qchips[2]){var s2=qchips[2].querySelector('svg');qchips[2].textContent=' '+d.q3;if(s2)qchips[2].prepend(s2);qchips[2].onclick=function(){qa(d.q3p);};}
+  var pi=document.getElementById('pi'); if(pi)pi.placeholder=d.ph;
+  var ab=document.getElementById('ab'); if(ab&&ab.textContent.indexOf('(')===-1)ab.textContent=d.login;
 }
 
 function tog(){document.getElementById('sb').classList.toggle('open')}function sm(b,m,p){mode=m;document.querySelectorAll('.nav-item').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.getElementById('pi').placeholder=p;document.getElementById('sb').classList.remove('open')}function qa(t){document.getElementById('pi').value=t;send(new Event('submit'))}function hf(e){var f=e.target.files[0];if(!f)return;var r=new FileReader();r.onload=()=>{imgUrl=r.result;document.getElementById('pi').placeholder='Фото прикреплено: '+f.name};r.readAsDataURL(f)}function add(r,t,im){document.getElementById('hero').style.display='none';var d=document.createElement('div');d.className='msg '+r;d.textContent=t;if(im){var i=document.createElement('img');i.src=im;d.appendChild(i)}var m=document.getElementById('msgs');m.appendChild(d);var s=document.getElementById('sc');s.scrollTop=s.scrollHeight;return d}async function send(e){e.preventDefault();var i=document.getElementById('pi'),t=i.value.trim();if(!t&&!imgUrl)return;add('user',t||'📎 Фото',imgUrl);var p=imgUrl;i.value='';imgUrl='';i.placeholder='Напишите ваш запрос...';var w=add('bot','⏳ Думаю...');try{var rs=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:t||'Реши проблему на фото по шагам',text:t||'Реши проблему на фото по шагам',mode:mode,style:localStorage.getItem('ayvia_style')||'friendly',image:p||undefined})});var dt=await rs.json();var ans=dt.answer||dt.reply||dt.error||'Готово.';w.textContent=ans;speakText(ans);if(dt.imageUrl||dt.image){var im=document.createElement('img');im.src=dt.imageUrl||dt.image;w.appendChild(im)}}catch(err){w.textContent='Сервер перегружен или нет сети, попробуйте повторить запрос.'}var s=document.getElementById('sc');s.scrollTop=s.scrollHeight}if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});</script></body></html>
