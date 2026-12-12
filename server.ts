@@ -79,6 +79,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(__dirname, 'web');
 
 const app = express();
+app.use(express.json({ limit: '25mb' }));
+registerMcpRoutes(app);
 app.use(express.json({ limit: '50mb' }));
 
 app.use(async (req, res, next) => {
