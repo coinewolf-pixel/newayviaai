@@ -1081,6 +1081,64 @@
   }
 </style>
 
+
+<script>
+(function(){
+  if (location.search.includes('owner=1')) localStorage.setItem('ayvia_owner_mode', '1');
+  if (location.search.includes('owner=0')) localStorage.removeItem('ayvia_owner_mode');
+  const isOwner = localStorage.getItem('ayvia_owner_mode') === '1' || Boolean(localStorage.getItem('ayvia_admin_key'));
+  if (!isOwner) {
+    const hideEng = () => {
+      document.querySelectorAll('div, section, nav').forEach(el => {
+        const t = el.textContent || '';
+        if (t.includes('SDK') && t.includes('Colab') && t.includes('Датасет') && el.children.length <= 8) {
+          el.style.display = 'none';
+        }
+      });
+    };
+    window.addEventListener('DOMContentLoaded', hideEng);
+    setTimeout(hideEng, 400);
+    setTimeout(hideEng, 1500);
+  }
+})();
+</script>
+
+
+<style id="ayvia-mobile-v2">
+  @media (max-width: 768px) {
+    body {
+      padding-bottom: 135px !important;
+    }
+    /* Все ряды чипсов/кнопок ботов делаем в 1 компактную строку со свайпом */
+    #ayvia-agent-bar, .chips-row, .quick-pills {
+      display: flex !important;
+      flex-wrap: nowrap !important;
+      overflow-x: auto !important;
+      white-space: nowrap !important;
+      gap: 6px !important;
+      padding: 4px 8px !important;
+      scrollbar-width: none !important;
+    }
+    /* Поднимаем нижнюю панель ввода текста над мобильным меню навигации */
+    form, .chat-input-bar, #chat-form, [class*="input-container"], [class*="composer"] {
+      position: fixed !important;
+      bottom: 58px !important;
+      left: 8px !important;
+      right: 8px !important;
+      z-index: 9990 !important;
+      background: #0f172a !important;
+      border-radius: 14px !important;
+      padding: 6px 8px !important;
+      box-shadow: 0 -4px 20px rgba(0,0,0,0.6) !important;
+    }
+    /* Нижняя навигация (Главная / Чат / Голос) компактно в самом низу */
+    nav.bottom-nav, footer nav, [class*="bottom-bar"] {
+      height: 54px !important;
+      z-index: 9995 !important;
+    }
+  }
+</style>
+
 </head>
 <body>
 <div class="layout">
