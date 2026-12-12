@@ -1021,6 +1021,66 @@
     .composer { padding: 10px 12px 64px; }
   }
 </style>
+
+<style id="ayvia-mobile-responsive">
+  html, body {
+    max-width: 100vw;
+    overflow-x: hidden;
+    height: 100dvh;
+    -webkit-tap-highlight-color: transparent;
+  }
+  @media (max-width: 768px) {
+    body {
+      font-size: 15px !important;
+    }
+    input, textarea, select {
+      font-size: 16px !important; /* Убирает авто-зум на iPhone/Android при клике на ввод */
+    }
+    #ayvia-login-pill {
+      top: 8px !important;
+      right: 10px !important;
+      padding: 6px 11px !important;
+      font-size: 12px !important;
+    }
+    #ayvia-auth-gate > div {
+      width: 92% !important;
+      max-width: 92% !important;
+      padding: 20px 16px !important;
+    }
+    #ayvia-agent-bar, .agent-switcher, [data-agent-bar] {
+      display: flex !important;
+      flex-wrap: nowrap !important;
+      overflow-x: auto !important;
+      -webkit-overflow-scrolling: touch;
+      gap: 6px !important;
+      padding-bottom: 4px !important;
+      scrollbar-width: none;
+    }
+    #ayvia-agent-bar::-webkit-scrollbar {
+      display: none;
+    }
+    #ayvia-agent-bar button {
+      flex: 0 0 auto !important;
+      white-space: nowrap !important;
+      font-size: 12px !important;
+      padding: 6px 10px !important;
+    }
+    #ayvia-control-dock {
+      top: auto !important;
+      bottom: 68px !important;
+      left: 8px !important;
+      right: 8px !important;
+      overflow-x: auto !important;
+      flex-wrap: nowrap !important;
+    }
+    pre, code {
+      max-width: 86vw !important;
+      overflow-x: auto !important;
+      font-size: 12px !important;
+    }
+  }
+</style>
+
 </head>
 <body>
 <div class="layout">
