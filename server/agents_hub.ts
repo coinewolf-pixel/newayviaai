@@ -3,6 +3,7 @@ import path from 'path';
 import { chat, type ChatMessage } from './ai.ts';
 import { buildPersonalBotContext, learnFromInteraction } from './self_improve.ts';
 import { runPersonalAnalyst } from './personal_analyst.ts';
+import { runGlobalMarketAndSocialBot } from './global_studio.ts';
 import { editImage, generateImage, makeSlides } from './media.ts';
 import { buildZip, proposeProject } from './coder.ts';
 import { answerFromUrl, answerWeb, learnTopic } from './web.ts';
@@ -181,6 +182,19 @@ export async function dispatchToBotTeam(
       answer: `📊 **PersonalAnalystBot**\n\n${analystAns}`,
       bot: 'PersonalAnalystBot',
       creditAction: 'analysis',
+      creditAmount: 1.5,
+    };
+  }
+
+  // 2.6 Ветка GlobalMarketBot & SocialStudio (крипта, весь интернет, сценарии видео и соцсети)
+  const RE_GLOBAL_SOCIAL = /(крипт|crypto|btc|bitcoin|eth|ethereum|sol|ton|биткоин|эфир|бирж|инстаграм|instagram|фейсбук|facebook|тикток|tiktok|ютуб|youtube|reels|рилс|shorts|сценарий видео|блогер|пост для соц|контент-план|smm)/i;
+  if (RE_GLOBAL_SOCIAL.test(userText)) {
+    const outAns = await runGlobalMarketAndSocialBot(messages, userText);
+    return {
+      type: 'chat',
+      answer: `🌍 **GlobalMarket & SocialStudio Bot**\n\n${outAns}`,
+      bot: 'GlobalMarket & SocialStudio Bot',
+      creditAction: 'market_social',
       creditAmount: 1.5,
     };
   }
