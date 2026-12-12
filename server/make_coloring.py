@@ -84,29 +84,29 @@ def main():
 
     line = ((out_t + 1.0) * 127.5).clip(0, 255).astype(np.uint8)
 
-    # 1. Апскейл до 1536px по длинной стороне для максимально плавных кривых без лесенок
-    scale_up = max(1.0, 1536.0 / max(orig_h, orig_w))
+    # 1. Апскейл для плавных кривых
+    scale_up = max(1.0, 1400.0 / max(orig_h, orig_w))
     hi_w, hi_h = int(orig_w * scale_up), int(orig_h * scale_up)
-    line = cv2.resize(line, (hi_w, hi_h), interpolation=cv2.INTER_LANCZOS4)
+    line = cv2.resize(line, (hi_w, hi_h), interpolation=cv2.INTER_CUBIC)
 
-    # 2. Мягкое сглаживание вдоль линий (убирает зерно, но сохраняет тонкие пряди волос и черты лица)
-    line = cv2.edgePreservingFilter(line, flags=1, sigma_s=35, sigma_r=0.18)
+    # 2. Вытягиваем тонкие светлые линии (белое платье, рукава, пальцы) с помощью CLAHE
+    clahe = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(16, 16))
+    enhanced = clahe.apply(line)
 
-    # 3. Замыкаем мелкие разрывы в контурах платья и волос (морфологическое закрытие тёмных линий)
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
-    line = cv2.erode(line, kernel, iterations=1)
-    line = cv2.dilate(line, kernel, iterations=1)
+    # 3. Мягкое сглаживание вдоль линий (без размытия контуров)
+    smooth = cv2.edgePreservingFilter(enhanced, flags=1, sigma_s=25, sigma_r=0.15)
 
-    # 4. Плавная S-кривая контраста (без жёсткого порога -> нет пунктира и рваных краёв!)
-    # Всё светлее 215 становится чисто белым фоном, а линии от 80 до 215 плавно уходят в глубокий чёрный
-    f = line.astype(np.float32)
-    f = np.clip((f - 85.0) / (215.0 - 85.0), 0.0, 1.0)
-    f = f * f * (3.0 - 2.0 * f)
-    smooth_lines = (f * 255.0).astype(np.uint8)
+    # 4. Деликатная кривая контраста: сохраняем даже тонкие штрихи платья (до 248), очищая только чистый фон (>250)
+    f = smooth.astype(np.float32)
+    f = np.clip((f - 110.0) / (250.0 - 110.0), 0.0, 1.0)
+    f = np.power(f, 1.65)
+    result = (f * 255.0).astype(np.uint8)
 
-    # 5. Финальный антиалиасинг и возврат к исходному размеру
-    smooth_lines = cv2.GaussianBlur(smooth_lines, (3, 3), 0.7)
-    final = cv2.resize(smooth_lines, (orig_w, orig_h), interpolation=cv2.INTER_AREA)
+    # 5. Лёгкое уплотнение линий и возврат к исходному размеру
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2, 2))
+    result = cv2.erode(result, kernel, iterations=1)
+    result = cv2.GaussianBlur(result, (3, 3), 0.5)
+    final = cv2.resize(result, (orig_w, orig_h), interpolation=cv2.INTER_AREA)
 
     ok, buf = cv2.imencode(".png", final)
     sys.stdout.write(base64.b64encode(buf.tobytes()).decode("ascii"))
