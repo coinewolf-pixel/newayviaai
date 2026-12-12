@@ -105,9 +105,11 @@ def main():
             ["potrace", bmp_path, "-s", "-o", svg_path, "-t", "18", "-a", "1.2", "-O", "0.3"],
             check=True
         )
-        rsvg = subprocess.run(["rsvg-convert", "-w", str(hi_w), "-h", str(hi_h), svg_path, "-o", png_hi])
+        rsvg = subprocess.run(["rsvg-convert", "--background-color=white", "-w", str(hi_w), "-h", str(hi_h), svg_path, "-o", png_hi])
         if rsvg.returncode == 0 and os.path.exists(png_hi):
             vec_img = cv2.imread(png_hi, cv2.IMREAD_GRAYSCALE)
+            if np.mean(vec_img) < 128:
+                vec_img = 255 - vec_img
         else:
             vec_img = bw
 
