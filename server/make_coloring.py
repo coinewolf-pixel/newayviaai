@@ -10,7 +10,7 @@ class UnetSkipConnectionBlock(nn.Module):
         self.outermost = outermost
         if input_nc is None:
             input_nc = outer_nc
-        downconv = nn.Conv2d(input_nc, inner_nc, kernel_size=4, stride=2, padding=1, bias=False)
+        downconv = nn.Conv2d(input_nc, inner_nc, kernel_size=4, stride=2, padding=1, bias=True)
         downrelu = nn.LeakyReLU(0.2, True)
         downnorm = norm_layer(inner_nc)
         uprelu = nn.ReLU(True)
@@ -22,12 +22,12 @@ class UnetSkipConnectionBlock(nn.Module):
             up = [uprelu, upconv, nn.Tanh()]
             model = down + [submodule] + up
         elif innermost:
-            upconv = nn.ConvTranspose2d(inner_nc, outer_nc, kernel_size=4, stride=2, padding=1, bias=False)
+            upconv = nn.ConvTranspose2d(inner_nc, outer_nc, kernel_size=4, stride=2, padding=1, bias=True)
             down = [downrelu, downconv]
             up = [uprelu, upconv, upnorm]
             model = down + up
         else:
-            upconv = nn.ConvTranspose2d(inner_nc * 2, outer_nc, kernel_size=4, stride=2, padding=1, bias=False)
+            upconv = nn.ConvTranspose2d(inner_nc * 2, outer_nc, kernel_size=4, stride=2, padding=1, bias=True)
             down = [downrelu, downconv, downnorm]
             up = [uprelu, upconv, upnorm]
             model = down + [submodule] + up
@@ -74,7 +74,8 @@ def main():
 
     weights_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "lineart_model", "netG.pth")
     model = UnetGenerator(3, 1, 8, 64, norm_layer=nn.InstanceNorm2d)
-    state = torch.load(weights_path, map_location="cpu")
+    raw_state = torch.load(weights_path, map_location="cpu")
+    state = {k.replace("module.", "", 1): v for k, v in raw_state.items()}
     model.load_state_dict(state)
     model.eval()
 
