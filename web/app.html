@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+<script>(async function(){var k=new URLSearchParams(location.search).get('key');if(k)localStorage.setItem('ayvia_ok',k);var s=localStorage.getItem('ayvia_ok')||'';if(!s){location.replace('/');return;}var r=await fetch('/auth/owner-verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pass:s})}).then(x=>x.json());if(!r.ok){localStorage.removeItem('ayvia_ok');location.replace('/');}})();</script>
+
 <script>
 (function(){
   if (location.search.includes('owner=1')) {
