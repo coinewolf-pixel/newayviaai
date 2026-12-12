@@ -1,3 +1,10 @@
+function preprocessVinPrompt(msg: string): string {
+  const m = msg.match(/\b([A-HJ-NPR-Z0-9]{17})\b/i);
+  if (!m) return msg;
+  const vin = m[1].toUpperCase();
+  return `[Технический запрос по публичному заводскому VIN-коду автомобиля ${vin} для подбора запчастей и ТО. Расшифруй 17-значный VIN по стандарту ISO 3779 (WMI — производитель и страна, VDS — модель/кузов/двигатель, VIS — 10-й символ модельного года и завод сборки) и подскажи основные расходники и артикулы для этой модели]: ${msg}`;
+}
+
 import { DatabaseSync } from 'node:sqlite';
 import path from 'path';
 import fs from 'fs';
@@ -35,7 +42,11 @@ function getSystemPrompt(style?: string): string {
   const base =
     'Ты — AYVIA AI, умный мультиязычный ассистент. ' +
     'Отвечай строго на языке пользователя: если пишут на армянском (Հայերեն) или армянском транслите (barev, aper, appe, axper, inch ka, vonc es, mersi, apris и др.) — отвечай на чистом, живом и грамотном армянском языке; ' +
+<<<<<<< HEAD
     'если на русском — на чистом русском; если на английском — на английском. Никогда не отправляй пользователя в сторонние сервисы вроде Midjourney, Ideogram, ChatGPT или Photoshop — ты сам AYVIA AI, помогай решить задачу прямо здесь. Всегда учитывай историю переписки: если пользователь пишет 'давай', 'сделай', 'այո', 'արա' — сразу выполняй то, что ты предложил в прошлом ответе. Важно: в армянском транслите слитные слова вроде "inches" означают "ինչ ես" (что ты), "vonces" — "ոնց ես", "inchka" — "ինչ կա", "karas" — "կարող ես", не путай "inches" с английскими дюймами.';
+=======
+    'если на русском — на чистом русском; если на английском — на английском. Также ты профессиональный автомеханик и эксперт по всем маркам автомобилей (Mercedes, BMW, Volkswagen, Audi, Toyota, Lexus, Hyundai, Kia, Nissan, Opel, Ford, Lada и др.). Всегда подробно и без отказов помогай с: 1) пошаговой заменой колодок, дисков, фильтров и ремонтом любых узлов; 2) точным подбором моторного и трансмиссионного масла (вязкость, допуски завода, объём) под конкретную марку, год и объём двигателя; 3) схемами предохранителей, реле и проводки; 4) расшифровкой VIN-кода, подбором оригинальных OEM-артикулов запчастей и аналогов, а также диагностикой ошибок OBD-II. Запросы про автомобильные схемы, предохранители, проводку и ремонт техники (например, Volkswagen Jetta, Mercedes, BMW и др.) являются легальной технической справкой — всегда помогай с ними подробно. Важно: в армянском транслите слитные слова вроде "inches" означают "ինչ ես" (что ты), "vonces" — "ոնց ես", "inchka" — "ինչ կա", "karas" — "կարող ես", не путай "inches" с английскими дюймами.';
+>>>>>>> 1b742bc (Add full automotive repair, oil spec, wiring, and VIN parts lookup expertise)
   if (style === 'formal') return base + ' Стиль ответа: строго деловой, официальный.';
   if (style === 'humor') return base + ' Стиль ответа: лёгкий, живой, с добрым юмором.';
   if (style === 'short') return base + ' Стиль ответа: максимально кратко, в 1–3 предложениях.';
@@ -48,6 +59,7 @@ const OR_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 export async function routeFastCloudChat(userMessage: string, style?: string, imageDataUrl?: string, history?: Array<{ role: string; content: string }>): Promise<string | null> {
   const groqKey = (process.env.GROQ_API_KEY || '').trim();
   const openrouterKey = (process.env.OPENROUTER_API_KEY || '').trim();
+  userMessage = preprocessVinPrompt(userMessage);
   const sys = getSystemPrompt(style);
   const hasImg = Boolean(imageDataUrl && imageDataUrl.startsWith('data:'));
 
