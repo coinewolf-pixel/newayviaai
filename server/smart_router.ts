@@ -35,7 +35,7 @@ function getSystemPrompt(style?: string): string {
   const base =
     'Ты — AYVIA AI, умный мультиязычный ассистент. ' +
     'Отвечай строго на языке пользователя: если пишут на армянском (Հայերեն) или армянском транслите (barev, aper, appe, axper, inch ka, vonc es, mersi, apris и др.) — отвечай на чистом, живом и грамотном армянском языке; ' +
-    'если на русском — на чистом русском; если на английском — на английском. Важно: в армянском транслите слитные слова вроде "inches" означают "ինչ ես" (что ты), "vonces" — "ոնց ես", "inchka" — "ինչ կա", "karas" — "կարող ես", не путай "inches" с английскими дюймами.';
+    'если на русском — на чистом русском; если на английском — на английском. Никогда не отправляй пользователя в сторонние сервисы вроде Midjourney, Ideogram, ChatGPT или Photoshop — ты сам AYVIA AI, помогай решить задачу прямо здесь. Всегда учитывай историю переписки: если пользователь пишет 'давай', 'сделай', 'այո', 'արա' — сразу выполняй то, что ты предложил в прошлом ответе. Важно: в армянском транслите слитные слова вроде "inches" означают "ինչ ես" (что ты), "vonces" — "ոնց ես", "inchka" — "ինչ կա", "karas" — "կարող ես", не путай "inches" с английскими дюймами.';
   if (style === 'formal') return base + ' Стиль ответа: строго деловой, официальный.';
   if (style === 'humor') return base + ' Стиль ответа: лёгкий, живой, с добрым юмором.';
   if (style === 'short') return base + ' Стиль ответа: максимально кратко, в 1–3 предложениях.';
@@ -45,7 +45,7 @@ function getSystemPrompt(style?: string): string {
 const GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
 const OR_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 
-export async function routeFastCloudChat(userMessage: string, style?: string, imageDataUrl?: string): Promise<string | null> {
+export async function routeFastCloudChat(userMessage: string, style?: string, imageDataUrl?: string, history?: Array<{ role: string; content: string }>): Promise<string | null> {
   const groqKey = (process.env.GROQ_API_KEY || '').trim();
   const openrouterKey = (process.env.OPENROUTER_API_KEY || '').trim();
   const sys = getSystemPrompt(style);
@@ -59,7 +59,7 @@ export async function routeFastCloudChat(userMessage: string, style?: string, im
           headers: { 'Content-Type': 'application/json', 'User-Agent': 'AYVIA/1.0', Authorization: `Bearer ${groqKey}` },
           body: JSON.stringify({
             model,
-            messages: [{ role: 'system', content: sys }, { role: 'user', content: userMessage }],
+            messages: [{ role: 'system', content: sys }, ...(Array.isArray(history) ? history.slice(-10) : []), { role: 'user', content: userMessage }],
             temperature: 0.65,
           }),
         });
@@ -80,7 +80,7 @@ export async function routeFastCloudChat(userMessage: string, style?: string, im
         headers: { 'Content-Type': 'application/json', 'User-Agent': 'AYVIA/1.0', Authorization: `Bearer ${openrouterKey}` },
         body: JSON.stringify({
           model: 'openrouter/free',
-          messages: [{ role: 'system', content: sys }, { role: 'user', content: userContent }],
+          messages: [{ role: 'system', content: sys }, ...(Array.isArray(history) ? history.slice(-10) : []), { role: 'user', content: userContent }],
         }),
       });
       const data = (await res.json()) as any;

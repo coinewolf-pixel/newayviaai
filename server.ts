@@ -86,7 +86,7 @@ app.use(async (req, res, next) => {
       const img = req.body?.image;
       const mode = String(req.body?.mode || 'chat');
       if ((msg || img) && mode !== 'image') {
-        const fast = await routeFastCloudChat(msg, req.body?.style, img);
+        const fast = await routeFastCloudChat(msg, req.body?.style, img, req.body?.history);
         if (fast) {
           res.json({ ok: true, answer: fast, reply: fast, provider: 'ayvia-cloud-auto' });
           return;
