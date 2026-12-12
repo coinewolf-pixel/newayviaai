@@ -188,6 +188,19 @@ export async function dispatchToBotTeam(
     };
   }
 
+  // 2.2 Поиск автомобильных электрических схем и технической документации в интернете
+  const RE_AUTO_SCHEMATICS = /(электрическ.*схем|elekritchesk.*sxem|автомобил.*схем|automabil.*sxem|wiring diagram|распиновк.*эбу|схем.*проводк)/i;
+  if (RE_AUTO_SCHEMATICS.test(userText)) {
+    const webOut = await answerWeb(`${userText} автомобильные электрические схемы wiring diagrams`);
+    return {
+      type: 'chat',
+      answer: `🔌 **ResearchBot (Поиск автосхем и документации)**\n\n${webOut.answer}`,
+      bot: 'ResearchBot',
+      creditAction: 'web_search',
+      creditAmount: 1.0,
+    };
+  }
+
   // 2.5 Ветка PersonalAnalystBot (личный планировщик, задачи, сводка дня, MCP-аналитика РА)
   const RE_ANALYST = /(сводка дня|svodka|мои задачи|moi zadachi|список задач|добавь задачу|dabav zadachu|напомни|napomni|выполнил|закрыл задачу|проанализируй|аналитика|стратегия|бизнес-план|оцени идею|личный помощник|arlis|datalex|list\.am|auto\.am|анонимиз|anonymize)/i;
   if (RE_ANALYST.test(userText)) {
