@@ -94,23 +94,22 @@ def main():
     enhanced = clahe.apply(line)
     smooth = cv2.bilateralFilter(enhanced, d=9, sigmaColor=50, sigmaSpace=50)
 
-    # 3. Превращаем сплошные чёрные заливки (волосы, туфли, тени) в полые контуры раскраски:
-    # вычисляем локальный перепад границ (DoG - Difference of Gaussians), где внутри тёмных пятен становится БЕЛО!
-    blur_inner = cv2.GaussianBlur(smooth, (0, 0), 1.2)
-    blur_outer = cv2.GaussianBlur(smooth, (0, 0), 4.5)
+    # 3. Полые контуры границ (DoG) с более широким захватом плавных линий платья и лица
+    blur_inner = cv2.GaussianBlur(smooth, (0, 0), 1.0)
+    blur_outer = cv2.GaussianBlur(smooth, (0, 0), 3.6)
     hollow_edges = cv2.subtract(blur_outer, blur_inner)
 
-    # 4. Инвертируем на чистый белый лист и усиливаем только контурные линии
+    # 4. Плавная кривая контраста (без резкого порога -> убирает «пунктир» на рукавах и лице)
     inv = 255 - hollow_edges
     f = inv.astype(np.float32)
-    f = np.clip((f - 236.0) / (252.0 - 236.0), 0.0, 1.0)
-    f = f * f * (3.0 - 2.0 * f)
+    f = np.clip((f - 224.0) / (253.0 - 224.0), 0.0, 1.0)
+    f = np.power(f, 1.8)
     result = (f * 255.0).astype(np.uint8)
 
-    # 5. Замыкаем контуры и сглаживаем антиалиасингом
+    # 5. Замыкаем разрывы линий (Closing) и делаем контур тонким и ровным
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
-    result = cv2.erode(result, kernel, iterations=1)
-    result = cv2.GaussianBlur(result, (3, 3), 0.65)
+    result = cv2.morphologyEx(result, cv2.MORPH_OPEN, kernel, iterations=1)
+    result = cv2.GaussianBlur(result, (3, 3), 0.7)
     final = cv2.resize(result, (orig_w, orig_h), interpolation=cv2.INTER_AREA)
 
     ok, buf = cv2.imencode(".png", final)
