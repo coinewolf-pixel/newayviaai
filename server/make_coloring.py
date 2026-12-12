@@ -83,12 +83,29 @@ def main():
         out_t = model(tensor)[0, 0].numpy()
 
     line = ((out_t + 1.0) * 127.5).clip(0, 255).astype(np.uint8)
-    # Возвращаем исходные пропорции и усиливаем чернильный контраст линий
-    line = cv2.resize(line, (orig_w, orig_h), interpolation=cv2.INTER_CUBIC)
-    line_f = np.clip((line.astype(np.float32) - 40.0) / (230.0 - 40.0), 0.0, 1.0)
-    line = (np.power(line_f, 1.25) * 255).astype(np.uint8)
+    # 1. Апскейл до высокого разрешения для гладких кривых
+    scale_up = max(1.0, 1280.0 / max(orig_h, orig_w))
+    hi_w, hi_h = int(orig_w * scale_up), int(orig_h * scale_up)
+    line = cv2.resize(line, (hi_w, hi_h), interpolation=cv2.INTER_CUBIC)
 
-    ok, buf = cv2.imencode(".png", line)
+    # 2. Подавляем серую «клеточку» и фоновую штриховку через билатеральное сглаживание
+    line = cv2.bilateralFilter(line, d=9, sigmaColor=55, sigmaSpace=55)
+
+    # 3. Адаптивное выделение только чётких контуров (убирает серые тени на одежде и фоне)
+    clean = cv2.adaptiveThreshold(
+        line, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, blockSize=21, C=11
+    )
+
+    # 4. Замыкаем разрывы в контурах платья/рукавов и делаем линию ровной как от чёрного линера
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+    clean = cv2.morphologyEx(clean, cv2.MORPH_OPEN, kernel, iterations=1)
+    clean = cv2.erode(clean, kernel, iterations=1)
+
+    # 5. Мягкий антиалиасинг краёв и возврат к исходному размеру
+    clean = cv2.GaussianBlur(clean, (3, 3), 0.6)
+    final = cv2.resize(clean, (orig_w, orig_h), interpolation=cv2.INTER_AREA)
+
+    ok, buf = cv2.imencode(".png", final)
     sys.stdout.write(base64.b64encode(buf.tobytes()).decode("ascii"))
 
 if __name__ == "__main__":
