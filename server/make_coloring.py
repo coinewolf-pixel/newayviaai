@@ -1,4 +1,4 @@
-import sys, os, base64, io
+import sys, os, base64
 import torch
 import torch.nn as nn
 import numpy as np
@@ -18,19 +18,13 @@ class UnetSkipConnectionBlock(nn.Module):
 
         if outermost:
             upconv = nn.ConvTranspose2d(inner_nc * 2, outer_nc, kernel_size=4, stride=2, padding=1)
-            down = [downconv]
-            up = [uprelu, upconv, nn.Tanh()]
-            model = down + [submodule] + up
+            model = [downconv, submodule, uprelu, upconv, nn.Tanh()]
         elif innermost:
             upconv = nn.ConvTranspose2d(inner_nc, outer_nc, kernel_size=4, stride=2, padding=1, bias=True)
-            down = [downrelu, downconv]
-            up = [uprelu, upconv, upnorm]
-            model = down + up
+            model = [downrelu, downconv, uprelu, upconv, upnorm]
         else:
             upconv = nn.ConvTranspose2d(inner_nc * 2, outer_nc, kernel_size=4, stride=2, padding=1, bias=True)
-            down = [downrelu, downconv, downnorm]
-            up = [uprelu, upconv, upnorm]
-            model = down + [submodule] + up
+            model = [downrelu, downconv, downnorm, submodule, uprelu, upconv, upnorm]
 
         self.model = nn.Sequential(*model)
 
@@ -53,6 +47,17 @@ class UnetGenerator(nn.Module):
     def forward(self, x):
         return self.model(x)
 
+def preprocess_for_lineart(bgr: np.ndarray) -> np.ndarray:
+    # Мягко сглаживаем текстуру кожи и ткани, сохраняя чёткие границы
+    clean = cv2.bilateralFilter(bgr, d=7, sigmaColor=45, sigmaSpace=45)
+    # Вытягиваем детали в тёмных волосах и обуви (LAB), чтобы нейросеть не заливала их сплошным чёрным
+    lab = cv2.cvtColor(clean, cv2.COLOR_BGR2LAB)
+    l, a, b = cv2.split(lab)
+    l_float = np.power(l.astype(np.float32) / 255.0, 0.62) * 255.0
+    clahe = cv2.createCLAHE(clipLimit=1.8, tileGridSize=(12, 12))
+    l_eq = clahe.apply(l_float.astype(np.uint8))
+    return cv2.cvtColor(cv2.merge([l_eq, a, b]), cv2.COLOR_LAB2BGR)
+
 def main():
     raw_b64 = sys.stdin.read().strip()
     if "," in raw_b64:
@@ -62,12 +67,13 @@ def main():
     bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
     orig_h, orig_w = bgr.shape[:2]
 
-    # Приводим к размеру, кратному 256 (оптимально 768px для чёткости на CPU)
+    prepared = preprocess_for_lineart(bgr)
+
     target = 768
     scale = target / max(orig_h, orig_w)
     nh = max(256, int(round((orig_h * scale) / 256.0)) * 256)
     nw = max(256, int(round((orig_w * scale) / 256.0)) * 256)
-    resized = cv2.resize(bgr, (nw, nh), interpolation=cv2.INTER_AREA)
+    resized = cv2.resize(prepared, (nw, nh), interpolation=cv2.INTER_AREA)
 
     rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB).astype(np.float32) / 127.5 - 1.0
     tensor = torch.from_numpy(rgb.transpose(2, 0, 1)).unsqueeze(0)
@@ -84,34 +90,21 @@ def main():
 
     line = ((out_t + 1.0) * 127.5).clip(0, 255).astype(np.uint8)
 
-    # 1. Апскейл для плавных кривых
-    scale_up = max(1.0, 1400.0 / max(orig_h, orig_w))
+    # Векторное сглаживание линий: суперсэмплинг 1600px + Gaussian + Smoothstep
+    scale_up = max(1.0, 1600.0 / max(orig_h, orig_w))
     hi_w, hi_h = int(orig_w * scale_up), int(orig_h * scale_up)
-    line = cv2.resize(line, (hi_w, hi_h), interpolation=cv2.INTER_CUBIC)
+    hi = cv2.resize(line, (hi_w, hi_h), interpolation=cv2.INTER_LANCZOS4)
 
-    # 2. Вытягиваем тонкие светлые линии одежды (CLAHE) и сглаживаем текстуру
-    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(16, 16))
-    enhanced = clahe.apply(line)
-    smooth = cv2.bilateralFilter(enhanced, d=9, sigmaColor=50, sigmaSpace=50)
+    # Скругляем ступеньки пикселей в гладкие кривые
+    hi = cv2.GaussianBlur(hi, (7, 7), 1.45)
 
-    # 3. Полые контуры границ (DoG) с более широким захватом плавных линий платья и лица
-    blur_inner = cv2.GaussianBlur(smooth, (0, 0), 1.0)
-    blur_outer = cv2.GaussianBlur(smooth, (0, 0), 3.6)
-    hollow_edges = cv2.subtract(blur_outer, blur_inner)
+    # Чистый контраст без серой дымки и без разрывов тонких линий платья
+    f = hi.astype(np.float32)
+    f = np.clip((f - 140.0) / (236.0 - 140.0), 0.0, 1.0)
+    f = f * f * (3.0 - 2.0 * f)
+    smooth_ink = (f * 255.0).astype(np.uint8)
 
-    # 4. Плавная кривая контраста (без резкого порога -> убирает «пунктир» на рукавах и лице)
-    inv = 255 - hollow_edges
-    f = inv.astype(np.float32)
-    f = np.clip((f - 224.0) / (253.0 - 224.0), 0.0, 1.0)
-    f = np.power(f, 1.8)
-    result = (f * 255.0).astype(np.uint8)
-
-    # 5. Замыкаем разрывы линий (Closing) и делаем контур тонким и ровным
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
-    result = cv2.morphologyEx(result, cv2.MORPH_OPEN, kernel, iterations=1)
-    result = cv2.GaussianBlur(result, (3, 3), 0.7)
-    final = cv2.resize(result, (orig_w, orig_h), interpolation=cv2.INTER_AREA)
-
+    final = cv2.resize(smooth_ink, (orig_w, orig_h), interpolation=cv2.INTER_AREA)
     ok, buf = cv2.imencode(".png", final)
     sys.stdout.write(base64.b64encode(buf.tobytes()).decode("ascii"))
 
