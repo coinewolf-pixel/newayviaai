@@ -23,6 +23,7 @@ import { anonymizeSensitiveData, queryArmenianLegalBase, createMcpClientKey, ver
 import { startAutoTrainer, getTrainerStatus, addTrainingTopics, runOneTrainingCycle } from './server/auto_trainer.ts';
 import { startDailyGitHubSync, runGitHubDailySync } from './server/daily_sync.ts';
 import { getCloudMlStatus, pushDatasetToHuggingFace, triggerKaggleGpuTraining, pullTrainedModelFromHfAndImport } from './server/cloud_ml.ts';
+import { launchParallelCloudTraining, syncAllTrainedModelsFromHf, startFullAutoTrainingLoop } from './server/auto_cloud_pipeline.ts';
 import { startTelegramBridge, getConnectedServicesStatus } from './server/integrations.ts';
 import { buildTrainingDatasetJsonl, generateColabTrainScript, generateColabNotebookIpynb } from './server/dataset_export.ts';
 import {
@@ -754,6 +755,16 @@ app.post('/trainer/run-now', async (_req: Request, res: Response) => {
 
 startAutoTrainer(45);
 startDailyGitHubSync();
+startFullAutoTrainingLoop();
+
+app.post('/trainer/train-all-parallel', async (_req, res) => {
+  res.json(await launchParallelCloudTraining());
+});
+
+app.post('/trainer/sync-all-models', async (_req, res) => {
+  res.json({ ok: true, results: await syncAllTrainedModelsFromHf() });
+});
+
 startTelegramBridge();
 
 // --- Daily GitHub Auto-Sync & External Integrations ---
