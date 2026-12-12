@@ -1,3 +1,38 @@
+async function tryCreateGithubRepoFromPrompt(msg: string): Promise<string | null> {
+  const m = msg.match(/(?:создай|сделай|sazdav|create)\s+(?:новый\s+)?(?:репозиторий|repo|repository|git)\s+(?:в\s+github\s+|на\s+гитхабе\s+)?([a-zA-Z0-9._-]{2,50})/i);
+  if (!m) return null;
+  const repoName = m[1].trim();
+  const ghToken = (process.env.GITHUB_TOKEN || process.env.GH_TOKEN || '').trim();
+  if (!ghToken) {
+    return `Чтобы AYVIA AI мог сам создавать репозитории в GitHub, добавьте GITHUB_TOKEN в файл .env на сервере. Имя запрошенного репозитория: ${repoName}`;
+  }
+  try {
+    const apiEp = ['https://api.', 'github.com', '/user/repos'].join('');
+    const res = await fetch(apiEp, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': 'AYVIA-AI-Builder/1.0',
+        Authorization: `Bearer ${ghToken}`,
+        Accept: 'application/vnd.github+json',
+      },
+      body: JSON.stringify({
+        name: repoName,
+        description: 'Created autonomously by AYVIA AI',
+        private: false,
+        auto_init: true,
+      }),
+    });
+    const data = (await res.json()) as any;
+    if (res.ok && data?.html_url) {
+      return `✅ Репозиторий **${repoName}** успешно создан в вашем GitHub!\n🔗 Ссылка: ${data.html_url}\n\nНапишите, какое сложное приложение или код нужно сгенерировать и загрузить в него.`;
+    }
+    return `Не удалось создать репозиторий ${repoName}: ${data?.message || res.status}`;
+  } catch (e: any) {
+    return `Ошибка подключения к GitHub API: ${e?.message || e}`;
+  }
+}
+
 function preprocessVinPrompt(msg: string): string {
   const m = msg.match(/\b([A-HJ-NPR-Z0-9]{17})\b/i);
   if (!m) return msg;
@@ -59,6 +94,8 @@ const OR_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 export async function routeFastCloudChat(userMessage: string, style?: string, imageDataUrl?: string, history?: Array<{ role: string; content: string }>): Promise<string | null> {
   const groqKey = (process.env.GROQ_API_KEY || '').trim();
   const openrouterKey = (process.env.OPENROUTER_API_KEY || '').trim();
+  const ghResult = await tryCreateGithubRepoFromPrompt(userMessage);
+  if (ghResult) return ghResult;
   userMessage = preprocessVinPrompt(userMessage);
   const sys = getSystemPrompt(style);
   const hasImg = Boolean(imageDataUrl && imageDataUrl.startsWith('data:'));
