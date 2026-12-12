@@ -19,6 +19,7 @@ import {
 import { synthesizeSpeech } from './server/voice.ts';
 import { BOT_TEAM, dispatchToBotTeam, getRecentBotActivity } from './server/agents_hub.ts';
 import { getSelfImproveStats, rememberUserFact, saveBotLesson } from './server/self_improve.ts';
+import { anonymizeSensitiveData, queryArmenianLegalBase, createMcpClientKey, verifyMcpApiKey, listMcpKeys } from './server/mcp_connectors.ts';
 import { startAutoTrainer, getTrainerStatus, addTrainingTopics, runOneTrainingCycle } from './server/auto_trainer.ts';
 import {
   classifyIntent,
@@ -706,6 +707,35 @@ app.post('/trainer/run-now', async (_req: Request, res: Response) => {
 });
 
 startAutoTrainer(45);
+
+
+// --- Commercial Remote MCP Connectors (Anonymizer + Arlis/DataLex + Market RA) ---
+app.get('/mcp/keys', (_req, res) => {
+  res.json({ ok: true, keys: listMcpKeys() });
+});
+
+app.post('/mcp/keys/create', (req: Request, res: Response) => {
+  const name = String(req.body?.client_name || 'B2B Client');
+  const plan = String(req.body?.plan || 'pro');
+  res.json({ ok: true, ...createMcpClientKey(name, plan) });
+});
+
+app.post('/mcp/v1/call', async (req: Request, res: Response) => {
+  const apiKey = String(req.headers['x-api-key'] || req.body?.api_key || '');
+  if (!verifyMcpApiKey(apiKey)) {
+    return res.status(401).json({ detail: 'Invalid or inactive MCP API key' });
+  }
+  const tool = String(req.body?.tool || '');
+  const input = String(req.body?.input || '');
+  if (tool === 'anonymize') {
+    return res.json({ ok: true, tool, ...anonymizeSensitiveData(input) });
+  }
+  if (tool === 'arlis_legal') {
+    const out = await queryArmenianLegalBase(input);
+    return res.json({ ok: true, tool, ...out });
+  }
+  return res.status(400).json({ detail: 'Unknown MCP tool. Available: anonymize, arlis_legal' });
+});
 
 const PORT = 3000;
 app.listen(PORT, '0.0.0.0', () => {

@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { chat, type ChatMessage } from './ai.ts';
 import { buildPersonalBotContext, learnFromInteraction } from './self_improve.ts';
+import { runPersonalAnalyst } from './personal_analyst.ts';
 import { editImage, generateImage, makeSlides } from './media.ts';
 import { buildZip, proposeProject } from './coder.ts';
 import { answerFromUrl, answerWeb, learnTopic } from './web.ts';
@@ -169,6 +170,19 @@ export async function dispatchToBotTeam(
     }
     const webRes = await answerWeb(userText);
     return { type: 'search', ...webRes, bot: bot.name, creditAction: 'search', creditAmount: 1.0 };
+  }
+
+  // 2.5 Ветка PersonalAnalystBot (личный планировщик, задачи, сводка дня, MCP-аналитика РА)
+  const RE_ANALYST = /(сводка дня|svodka|мои задачи|moi zadachi|список задач|добавь задачу|dabav zadachu|напомни|napomni|выполнил|закрыл задачу|проанализируй|аналитика|стратегия|бизнес-план|оцени идею|личный помощник|arlis|datalex|list\.am|auto\.am|анонимиз|anonymize)/i;
+  if (RE_ANALYST.test(userText)) {
+    const analystAns = await runPersonalAnalyst(messages, userText);
+    return {
+      type: 'chat',
+      answer: `📊 **PersonalAnalystBot**\n\n${analystAns}`,
+      bot: 'PersonalAnalystBot',
+      creditAction: 'analysis',
+      creditAmount: 1.5,
+    };
   }
 
   // 3. Ветка CoderBot (код, сайты, мобильные приложения, ZIP)
