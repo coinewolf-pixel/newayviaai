@@ -1,4 +1,5 @@
 import { registerUserRoutes } from './server/user_auth.ts';
+import { registerUserRoutes } from './server/user_auth.ts';
 import 'dotenv/config';
 import express, { type Request, type Response } from 'express';
 import path from 'path';
