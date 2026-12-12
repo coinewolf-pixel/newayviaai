@@ -76,7 +76,7 @@ export const PROVIDERS: Record<string, ProviderDef> = {
   local: {
     label: 'Локальный Qwen (Ollama)',
     base_url: 'http://localhost:11434/v1',
-    model: 'qwen2.5:3b',
+    model: 'ayvia-tuned:latest',
     vision: false,
     needs_key: false,
   },
