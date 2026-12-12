@@ -2759,4 +2759,47 @@ refreshAuthSession();
     }
   }, 300);
 })();
+</script><script>
+(function(){
+  if (document.getElementById('ayvia-bot-switcher')) return;
+  const bots = [
+    { label: '🧠 Авто', prefix: '' },
+    { label: '💻 Кодер', prefix: 'Создай сайт/приложение: ' },
+    { label: '🎨 Раскраска', prefix: 'Сделай раскраску из этого фото ' },
+    { label: '📊 Аналитик', prefix: 'Сводка дня / Проанализируй: ' },
+    { label: '💼 Офис/Excel', prefix: 'Сделай Excel-таблицу / документ: ' },
+    { label: '🌍 Крипта/SMM', prefix: 'Проанализируй курс крипты / пост для соцсетей: ' },
+    { label: '🎬 Сценарии/Сказки', prefix: 'Напиши сценарий / сказку: ' },
+    { label: '🌐 Веб-поиск', prefix: 'Найди в интернете: ' }
+  ];
+
+  function mountBar() {
+    const ta = document.querySelector('textarea, input[type="text"]');
+    if (!ta || document.getElementById('ayvia-bot-switcher')) return;
+    const bar = document.createElement('div');
+    bar.id = 'ayvia-bot-switcher';
+    bar.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;padding:6px 4px 8px 4px;max-width:860px;margin:0 auto;';
+    bots.forEach(b => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = b.label;
+      btn.style.cssText = 'background:#18181b;color:#e4e4e7;border:1px solid #3f3f46;border-radius:999px;padding:4px 11px;font-size:12px;cursor:pointer;transition:all .15s;';
+      btn.onmouseenter = () => { btn.style.borderColor = '#f59e0b'; btn.style.color = '#fbbf24'; };
+      btn.onmouseleave = () => { btn.style.borderColor = '#3f3f46'; btn.style.color = '#e4e4e7'; };
+      btn.onclick = () => {
+        if (b.prefix) {
+          ta.value = b.prefix;
+          ta.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        ta.focus();
+      };
+      bar.appendChild(btn);
+    });
+    const form = ta.closest('form') || ta.parentElement;
+    if (form && form.parentElement) {
+      form.parentElement.insertBefore(bar, form);
+    }
+  }
+  setInterval(mountBar, 600);
+})();
 </script></body>
