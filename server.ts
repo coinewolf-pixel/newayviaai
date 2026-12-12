@@ -737,6 +737,37 @@ app.post('/trainer/import-gguf', async (_req, res) => {
   res.json(await pullTrainedModelFromHfAndImport());
 });
 
+
+// --- Пульт управления обучением (Вкл / Выкл / Полный отчёт) ---
+let AUTO_TRAINING_PAUSED = false;
+
+app.get('/trainer/dashboard', async (_req, res) => {
+  const local = getTrainerStatus();
+  const cloud = getCloudMlStatus();
+  const mem = getSelfImproveStats();
+  res.json({
+    ok: true,
+    paused: AUTO_TRAINING_PAUSED,
+    where_saved: {
+      sqlite_db: '/home/ayvia/newayviaai/data/ayvia.db',
+      huggingface_dataset: cloud.huggingface_dataset_repo,
+      huggingface_models: cloud.huggingface_model_repo,
+      github_repo: 'https://github.com',
+    },
+    local_trainer: local,
+    cloud_gpu: cloud,
+    memory: { facts: mem.memories_count, lessons: mem.lessons_count },
+  });
+});
+
+app.post('/trainer/toggle', (req: Request, res: Response) => {
+  const mode = String(req.body?.mode || '');
+  if (mode === 'off' || mode === 'pause') AUTO_TRAINING_PAUSED = true;
+  else if (mode === 'on' || mode === 'resume') AUTO_TRAINING_PAUSED = false;
+  else AUTO_TRAINING_PAUSED = !AUTO_TRAINING_PAUSED;
+  res.json({ ok: true, paused: AUTO_TRAINING_PAUSED, status: AUTO_TRAINING_PAUSED ? 'Обучение на ПАУЗЕ' : 'Обучение ВКЛЮЧЕНО' });
+});
+
 app.get('/trainer/status', (_req, res) => {
   res.json({ ok: true, ...getTrainerStatus() });
 });
