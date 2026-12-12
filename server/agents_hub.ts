@@ -215,7 +215,7 @@ export async function dispatchToBotTeam(
   }
 
   // 2.7 Ветка CreativeStudioBot (сценарии фильмов, промпты для видео, книги, стихи)
-  const RE_CREATIVE = /(сценарий|scenari|фильм|film|сериал|промпт.*видео|prompt.*video|sora|kling|runway|veo|книг|knig|глава|роман|рассказ|стих|stix|поэм|песн|куплет|բանաստեղծ)/i;
+  const RE_CREATIVE = /(сценарий|scenari|фильм|film|сериал|промпт.*видео|prompt.*video|sora|kling|runway|veo|книг|knig|глава|роман|рассказ|сказк|skazk|հեքիաթ|стих|stix|поэм|песн|куплет|բանաստեղծ)/i;
   if (RE_CREATIVE.test(userText)) {
     const creativeAns = await runCreativeStudioBot(messages, userText);
     return {
