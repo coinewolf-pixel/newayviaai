@@ -90,17 +90,34 @@ def main():
 
     line = ((out_t + 1.0) * 127.5).clip(0, 255).astype(np.uint8)
 
-    # Векторное сглаживание линий: суперсэмплинг 1600px + Gaussian + Smoothstep
+    # Векторное сглаживание линий в стиле «чёрный фломастер / книжная раскраска»
     scale_up = max(1.0, 1600.0 / max(orig_h, orig_w))
     hi_w, hi_h = int(orig_w * scale_up), int(orig_h * scale_up)
     hi = cv2.resize(line, (hi_w, hi_h), interpolation=cv2.INTER_LANCZOS4)
 
-    # Скругляем ступеньки пикселей в гладкие кривые
-    hi = cv2.GaussianBlur(hi, (7, 7), 1.45)
+    # 1. Сглаживаем мелкий шум, сохраняя даже слабые контуры одежды
+    hi = cv2.bilateralFilter(hi, d=7, sigmaColor=40, sigmaSpace=40)
 
-    # Чистый контраст без серой дымки и без разрывов тонких линий платья
-    f = hi.astype(np.float32)
-    f = np.clip((f - 140.0) / (236.0 - 140.0), 0.0, 1.0)
+    # 2. Выделяем все линии (включая светлые складки) в бинарную маску
+    mask = (hi < 236).astype(np.uint8) * 255
+
+    # 3. Убираем случайные микро-точки (меньше 12 пикселей)
+    num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    clean_mask = np.zeros_like(mask)
+    for lbl in range(1, num_labels):
+        if stats[lbl, cv2.CC_STAT_AREA] >= 14:
+            clean_mask[labels == lbl] = 255
+
+    # 4. Замыкаем мелкие разрывы и делаем толщину линий равномерной (как фломастером)
+    k_close = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    clean_mask = cv2.morphologyEx(clean_mask, cv2.MORPH_CLOSE, k_close, iterations=1)
+    k_thick = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+    clean_mask = cv2.dilate(clean_mask, k_thick, iterations=1)
+
+    # 5. Сглаживаем края (векторный антиалиасинг) и инвертируем на чисто-белый фон
+    ink = 255 - clean_mask
+    ink = cv2.GaussianBlur(ink, (7, 7), 1.6)
+    f = np.clip((ink.astype(np.float32) - 95.0) / (195.0 - 95.0), 0.0, 1.0)
     f = f * f * (3.0 - 2.0 * f)
     smooth_ink = (f * 255.0).astype(np.uint8)
 
