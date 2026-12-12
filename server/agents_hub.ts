@@ -5,6 +5,7 @@ import { buildPersonalBotContext, learnFromInteraction } from './self_improve.ts
 import { runPersonalAnalyst } from './personal_analyst.ts';
 import { runGlobalMarketAndSocialBot } from './global_studio.ts';
 import { runCreativeStudioBot } from './creative_studio.ts';
+import { runOfficeAndLogoSuite } from './office_suite.ts';
 import { editImage, generateImage, makeSlides } from './media.ts';
 import { buildZip, proposeProject } from './coder.ts';
 import { answerFromUrl, answerWeb, learnTopic } from './web.ts';
@@ -209,6 +210,19 @@ export async function dispatchToBotTeam(
       answer: `🎬 **CreativeStudioBot**\n\n${creativeAns}`,
       bot: 'CreativeStudioBot',
       creditAction: 'creative',
+      creditAmount: 1.5,
+    };
+  }
+
+  // 2.8 Ветка Office & Logo Suite (Excel .xlsx, Word .docx, PowerPoint .pptx, PDF, векторные логотипы)
+  const RE_OFFICE = /(excel|эксел|xlsx|word|docx|powerpoint|pptx|презентац|отчёт pdf|отчет pdf|сделай pdf|договор|коммерческ.*предложен|логотип|logo|посчитай.*зарплат|смет[ауы])/i;
+  if (RE_OFFICE.test(userText)) {
+    const officeAns = await runOfficeAndLogoSuite(messages, userText);
+    return {
+      type: 'chat',
+      answer: `💼 **Business & Office Suite Bot**\n\n${officeAns}`,
+      bot: 'Business & Office Suite Bot',
+      creditAction: 'office_doc',
       creditAmount: 1.5,
     };
   }
