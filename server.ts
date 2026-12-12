@@ -22,6 +22,7 @@ import { getSelfImproveStats, rememberUserFact, saveBotLesson } from './server/s
 import { anonymizeSensitiveData, queryArmenianLegalBase, createMcpClientKey, verifyMcpApiKey, listMcpKeys } from './server/mcp_connectors.ts';
 import { startAutoTrainer, getTrainerStatus, addTrainingTopics, runOneTrainingCycle } from './server/auto_trainer.ts';
 import { startDailyGitHubSync, runGitHubDailySync } from './server/daily_sync.ts';
+import { getCloudMlStatus, pushDatasetToHuggingFace, importGgufToOllama } from './server/cloud_ml.ts';
 import { startTelegramBridge, getConnectedServicesStatus } from './server/integrations.ts';
 import { buildTrainingDatasetJsonl, generateColabTrainScript, generateColabNotebookIpynb } from './server/dataset_export.ts';
 import {
@@ -715,6 +716,21 @@ app.get('/trainer/colab-script.py', (req: Request, res: Response) => {
   const host = (req.headers['x-forwarded-host'] as string) || req.get('host') || 'ayvia.am';
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
   res.send(generateColabTrainScript(`${proto}://${host}`));
+});
+
+
+// --- Cloud ML Services (Hugging Face, Kaggle & Ollama GGUF Importer) ---
+app.get('/trainer/cloud-status', (_req, res) => {
+  res.json({ ok: true, ...getCloudMlStatus() });
+});
+
+app.post('/trainer/push-hf', async (_req, res) => {
+  res.json(await pushDatasetToHuggingFace());
+});
+
+app.post('/trainer/import-gguf', (req: Request, res: Response) => {
+  const fname = String(req.body?.filename || 'ayvia_qwen_tuned-unsloth.Q4_K_M.gguf');
+  res.json(importGgufToOllama(fname));
 });
 
 app.get('/trainer/status', (_req, res) => {
