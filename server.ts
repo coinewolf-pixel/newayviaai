@@ -1,3 +1,4 @@
+import { registerMcpRoutes } from './server/mcp_server.ts';
 import { enqueuePcTask, pollPendingPcTask, completePcTask } from './server/pc_bridge.ts';
 import 'dotenv/config';
 import { routeFastCloudChat } from './server/smart_router.ts';
