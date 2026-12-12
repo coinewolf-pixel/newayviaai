@@ -185,7 +185,7 @@ export async function editImage(imageUrl: string, instruction: string) {
   }
 
   if (/(раскраск|raskrask|nerkir|ներկիր|контур|kontur|обведи|coloring|lineart|чёрно-бел.*рисунок|черно-бел.*рисунок)/i.test(cleanInstr)) {
-    const b64Out = execFileSync('python3', ['server/make_coloring.py'], { input: imageUrl, encoding: 'utf-8', maxBuffer: 50 * 1024 * 1024 });
+    const b64Out = execFileSync('/home/ayvia/ayvia-ai.old/ComfyUI/venv/bin/python', ['server/make_coloring.py'], { input: imageUrl, encoding: 'utf-8', maxBuffer: 50 * 1024 * 1024 });
     const dataUrl = `data:image/png;base64,${b64Out.trim()}`;
     return { prompt: cleanInstr, enhanced: 'coloring book lineart', url: dataUrl, image_b64: b64Out.trim(), mime: 'image/png', engine: 'ayvia-lineart', checkpoint: 'pillow-edges', instruction, type: 'image' };
   }
