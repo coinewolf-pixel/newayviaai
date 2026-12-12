@@ -1,5 +1,4 @@
-import subprocess, tempfile
-import sys, os, base64
+import sys, os, base64, subprocess, tempfile
 import torch
 import torch.nn as nn
 import numpy as np
@@ -49,9 +48,7 @@ class UnetGenerator(nn.Module):
         return self.model(x)
 
 def preprocess_for_lineart(bgr: np.ndarray) -> np.ndarray:
-    # Мягко сглаживаем текстуру кожи и ткани, сохраняя чёткие границы
     clean = cv2.bilateralFilter(bgr, d=7, sigmaColor=45, sigmaSpace=45)
-    # Вытягиваем детали в тёмных волосах и обуви (LAB), чтобы нейросеть не заливала их сплошным чёрным
     lab = cv2.cvtColor(clean, cv2.COLOR_BGR2LAB)
     l, a, b = cv2.split(lab)
     l_float = np.power(l.astype(np.float32) / 255.0, 0.62) * 255.0
@@ -91,26 +88,23 @@ def main():
 
     line = ((out_t + 1.0) * 127.5).clip(0, 255).astype(np.uint8)
 
-    # Векторное сглаживание через математические кривые Безье (potrace)
+    # Векторная трассировка через математические кривые Безье (potrace -> SVG -> PNG)
     scale_up = max(1.0, 1400.0 / max(orig_h, orig_w))
     hi_w, hi_h = int(orig_w * scale_up), int(orig_h * scale_up)
     hi = cv2.resize(line, (hi_w, hi_h), interpolation=cv2.INTER_LANCZOS4)
     hi = cv2.bilateralFilter(hi, d=7, sigmaColor=40, sigmaSpace=40)
 
-    # Бинаризация контуров для трассировки в кривые Безье
     bw = np.where(hi < 234, 0, 255).astype(np.uint8)
 
     with tempfile.TemporaryDirectory() as tmpdir:
         bmp_path = os.path.join(tmpdir, "in.bmp")
         svg_path = os.path.join(tmpdir, "out.svg")
+        png_hi = os.path.join(tmpdir, "out.png")
         cv2.imwrite(bmp_path, bw)
-        # potrace сглаживает углы (-a 1.2) и убирает мелкий мусор (-t 18)
         subprocess.run(
             ["potrace", bmp_path, "-s", "-o", svg_path, "-t", "18", "-a", "1.2", "-O", "0.3"],
             check=True
         )
-        # Рендерим гладкий вектор обратно в высокое разрешение через rsvg-convert или cairosvg / PIL
-        png_hi = os.path.join(tmpdir, "out.png")
         rsvg = subprocess.run(["rsvg-convert", "-w", str(hi_w), "-h", str(hi_h), svg_path, "-o", png_hi])
         if rsvg.returncode == 0 and os.path.exists(png_hi):
             vec_img = cv2.imread(png_hi, cv2.IMREAD_GRAYSCALE)
