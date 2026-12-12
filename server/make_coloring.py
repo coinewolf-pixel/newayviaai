@@ -89,23 +89,28 @@ def main():
     hi_w, hi_h = int(orig_w * scale_up), int(orig_h * scale_up)
     line = cv2.resize(line, (hi_w, hi_h), interpolation=cv2.INTER_CUBIC)
 
-    # 2. Вытягиваем тонкие светлые линии (белое платье, рукава, пальцы) с помощью CLAHE
-    clahe = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(16, 16))
+    # 2. Вытягиваем тонкие светлые линии одежды (CLAHE) и сглаживаем текстуру
+    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(16, 16))
     enhanced = clahe.apply(line)
+    smooth = cv2.bilateralFilter(enhanced, d=9, sigmaColor=50, sigmaSpace=50)
 
-    # 3. Мягкое сглаживание вдоль линий (без размытия контуров)
-    smooth = cv2.edgePreservingFilter(enhanced, flags=1, sigma_s=25, sigma_r=0.15)
+    # 3. Превращаем сплошные чёрные заливки (волосы, туфли, тени) в полые контуры раскраски:
+    # вычисляем локальный перепад границ (DoG - Difference of Gaussians), где внутри тёмных пятен становится БЕЛО!
+    blur_inner = cv2.GaussianBlur(smooth, (0, 0), 1.2)
+    blur_outer = cv2.GaussianBlur(smooth, (0, 0), 4.5)
+    hollow_edges = cv2.subtract(blur_outer, blur_inner)
 
-    # 4. Деликатная кривая контраста: сохраняем даже тонкие штрихи платья (до 248), очищая только чистый фон (>250)
-    f = smooth.astype(np.float32)
-    f = np.clip((f - 110.0) / (250.0 - 110.0), 0.0, 1.0)
-    f = np.power(f, 1.65)
+    # 4. Инвертируем на чистый белый лист и усиливаем только контурные линии
+    inv = 255 - hollow_edges
+    f = inv.astype(np.float32)
+    f = np.clip((f - 236.0) / (252.0 - 236.0), 0.0, 1.0)
+    f = f * f * (3.0 - 2.0 * f)
     result = (f * 255.0).astype(np.uint8)
 
-    # 5. Лёгкое уплотнение линий и возврат к исходному размеру
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2, 2))
+    # 5. Замыкаем контуры и сглаживаем антиалиасингом
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
     result = cv2.erode(result, kernel, iterations=1)
-    result = cv2.GaussianBlur(result, (3, 3), 0.5)
+    result = cv2.GaussianBlur(result, (3, 3), 0.65)
     final = cv2.resize(result, (orig_w, orig_h), interpolation=cv2.INTER_AREA)
 
     ok, buf = cv2.imencode(".png", final)
