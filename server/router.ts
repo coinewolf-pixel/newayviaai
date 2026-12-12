@@ -63,6 +63,10 @@ export function extractUrl(text: string): string | null {
 }
 
 export async function classifyIntent(text: string): Promise<string> {
+  if (/(barev|inch ka|vonc es|karas|karox es|ognir|inchpes|բարև|ինչ կա|ոնց ես|կարող ես|օգնիր)/i.test(text)) {
+    return 'chat';
+  }
+
   if (/(найди|nayti|найти|поиск|где скачать).*(схем|sxem|мануал|распиновк|проводк|wiring)/i.test(text) || /(электрическ.*схем|elekritchesk.*sxem|автомобил.*схем|wiring diagram)/i.test(text)) {
     return 'search';
   }

@@ -3,7 +3,19 @@
 <head>
 <script>
 (function(){
-  if (location.search.includes('owner=1')) localStorage.setItem('ayvia_owner_mode', '1');
+  if (location.search.includes('owner=1')) {
+    const pwd = prompt('Введите ключ владельца AYVIA AI:');
+    if (pwd) localStorage.setItem('ayvia_owner_pass', pwd);
+  }
+  const saved = localStorage.getItem('ayvia_owner_pass') || localStorage.getItem('ayvia_admin_key');
+  if (!saved) {
+    location.replace('/');
+  }
+})();
+</script>
+<script>
+(function(){
+  
   const isOwner = localStorage.getItem('ayvia_owner_mode') === '1' || Boolean(localStorage.getItem('ayvia_admin_key'));
   if (!isOwner) location.replace('/');
 })();
@@ -1091,7 +1103,7 @@
 
 <script>
 (function(){
-  if (location.search.includes('owner=1')) localStorage.setItem('ayvia_owner_mode', '1');
+  
   if (location.search.includes('owner=0')) localStorage.removeItem('ayvia_owner_mode');
   const isOwner = localStorage.getItem('ayvia_owner_mode') === '1' || Boolean(localStorage.getItem('ayvia_admin_key'));
   if (!isOwner) {
