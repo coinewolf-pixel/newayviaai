@@ -1,3 +1,4 @@
+import { pushDatasetToHuggingFace } from './cloud_ml.ts';
 import { execSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
@@ -6,6 +7,7 @@ import { buildTrainingDatasetJsonl, generateColabNotebookIpynb } from './dataset
 let syncTimer: NodeJS.Timeout | null = null;
 
 export function runGitHubDailySync(): { ok: boolean; log: string } {
+  void pushDatasetToHuggingFace();
   try {
     const ds = buildTrainingDatasetJsonl();
     if (ds.count > 0) {
