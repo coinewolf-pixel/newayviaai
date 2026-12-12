@@ -2802,4 +2802,27 @@ refreshAuthSession();
   }
   setInterval(mountBar, 600);
 })();
+</script><script>
+(function(){
+  if (document.getElementById('ayvia-control-dock')) return;
+  const dock = document.createElement('div');
+  dock.id = 'ayvia-control-dock';
+  dock.style.cssText = 'position:fixed;top:10px;right:14px;z-index:9999;display:flex;gap:6px;flex-wrap:wrap;background:rgba(24,24,27,0.92);border:1px solid #3f3f46;padding:6px 10px;border-radius:12px;backdrop-filter:blur(8px);font-size:12px;';
+  const links = [
+    { name: '🤖 Боты Live', href: '/team/live' },
+    { name: '🖥 Браузер (Соцсети)', href: 'http://' + location.hostname + ':6080/vnc.html' },
+    { name: '📦 SDK Воркера', href: '/worker/sdk.zip?id=owner' },
+    { name: '🎓 Датасет (.jsonl)', href: '/trainer/export-dataset.jsonl' },
+    { name: '🚀 Скрипт Colab GPU', href: '/trainer/colab-script.py' }
+  ];
+  links.forEach(l => {
+    const a = document.createElement('a');
+    a.href = l.href;
+    a.target = '_blank';
+    a.textContent = l.name;
+    a.style.cssText = 'color:#fbbf24;text-decoration:none;padding:3px 8px;border-radius:8px;background:#27272a;border:1px solid #3f3f46;font-weight:500;';
+    dock.appendChild(a);
+  });
+  document.body.appendChild(dock);
+})();
 </script></body>
