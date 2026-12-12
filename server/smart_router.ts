@@ -25,7 +25,7 @@ async function tryCreateGithubRepoFromPrompt(msg: string): Promise<string | null
     });
     const data = (await res.json()) as any;
     if (res.ok && data?.html_url) {
-      return `✅ Репозиторий **${repoName}** успешно создан в вашем GitHub!\n🔗 Ссылка: ${data.html_url}\n\nНапишите, какое сложное приложение или код нужно сгенерировать и загрузить в него.`;
+      return `✅ Репозиторий **${repoName}** успешно создан в вашем GitHub!\n🔗 Ссылка: ${data.html_url}\n\nСборка Android (.apk и .aab) для Google Play Console также может быть настроена автоматически через GitHub Actions — просто напишите, какое приложение собрать!`;
     }
     return `Не удалось создать репозиторий ${repoName}: ${data?.message || res.status}`;
   } catch (e: any) {
