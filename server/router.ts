@@ -63,6 +63,10 @@ export function extractUrl(text: string): string | null {
 }
 
 export async function classifyIntent(text: string): Promise<string> {
+  if (/(язык|yazik|знаешь|zanesh|znaesh|перевод|perevod|умеешь|umeesh|можешь|mojesh)/i.test(text)) {
+    return 'chat';
+  }
+
   const t = (text || '').trim();
   if (!t) return 'chat';
   const low = t.toLowerCase();
