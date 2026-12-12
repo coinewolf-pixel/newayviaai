@@ -1,6 +1,13 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+<script>
+(function(){
+  if (location.search.includes('owner=1')) localStorage.setItem('ayvia_owner_mode', '1');
+  const isOwner = localStorage.getItem('ayvia_owner_mode') === '1' || Boolean(localStorage.getItem('ayvia_admin_key'));
+  if (!isOwner) location.replace('/');
+})();
+</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ayvia AI — Чат и рабочая студия</title>

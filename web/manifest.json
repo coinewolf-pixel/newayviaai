@@ -1,0 +1,18 @@
+{
+  "name": "AYVIA AI",
+  "short_name": "AYVIA AI",
+  "description": "Персональный ИИ-помощник для общения, кода, картинок, аналитики и поиска",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#060913",
+  "theme_color": "#060913",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
