@@ -737,6 +737,26 @@ app.post('/mcp/v1/call', async (req: Request, res: Response) => {
   return res.status(400).json({ detail: 'Unknown MCP tool. Available: anonymize, arlis_legal' });
 });
 
+
+// --- Document Reader (PDF, Word, Excel) & Custom Bots ---
+app.post('/files/analyze', async (req: Request, res: Response) => {
+  try {
+    const filename = String(req.body?.filename || 'document.txt');
+    const b64 = String(req.body?.file_b64 || '');
+    const question = String(req.body?.question || '');
+    const cleanB64 = b64.includes(',') ? b64.split(',')[1] : b64;
+    if (!cleanB64) return res.status(400).json({ detail: 'file_b64 required' });
+    const answer = await analyzeUploadedDocument(filename, Buffer.from(cleanB64, 'base64'), question);
+    res.json({ ok: true, filename, answer });
+  } catch (err) {
+    res.status(500).json({ detail: `Ошибка чтения документа: ${err instanceof Error ? err.message : String(err)}` });
+  }
+});
+
+app.get('/custom-bots', (_req, res) => {
+  res.json({ ok: true, bots: listCustomBots() });
+});
+
 const PORT = 3000;
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`AYVIA AI server running on http://0.0.0.0:${PORT}`);

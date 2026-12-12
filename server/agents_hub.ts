@@ -6,6 +6,7 @@ import { runPersonalAnalyst } from './personal_analyst.ts';
 import { runGlobalMarketAndSocialBot } from './global_studio.ts';
 import { runCreativeStudioBot } from './creative_studio.ts';
 import { runOfficeAndLogoSuite } from './office_suite.ts';
+import { tryHandleCustomBots } from './custom_bots.ts';
 import { editImage, generateImage, makeSlides } from './media.ts';
 import { buildZip, proposeProject } from './coder.ts';
 import { answerFromUrl, answerWeb, learnTopic } from './web.ts';
@@ -173,6 +174,18 @@ export async function dispatchToBotTeam(
     }
     const webRes = await answerWeb(userText);
     return { type: 'search', ...webRes, bot: bot.name, creditAction: 'search', creditAmount: 1.0 };
+  }
+
+  // 2.1 Кастомные боты пользователя (аналог Custom GPTs)
+  const customAns = await tryHandleCustomBots(messages, userText);
+  if (customAns) {
+    return {
+      type: 'chat',
+      answer: customAns,
+      bot: 'Custom GPT Builder',
+      creditAction: 'custom_bot',
+      creditAmount: 1.0,
+    };
   }
 
   // 2.5 Ветка PersonalAnalystBot (личный планировщик, задачи, сводка дня, MCP-аналитика РА)
