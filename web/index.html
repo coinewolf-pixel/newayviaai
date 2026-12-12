@@ -36,4 +36,17 @@ function togTts(){
   if(b)b.textContent=ttsOn?'🔊':'🔇';
   if(!ttsOn&&'speechSynthesis'in window)window.speechSynthesis.cancel();
 }
+
+function onVoiceTierChange(sel){
+  var v=sel.value;
+  localStorage.setItem('ayvia_voice_tier',v);
+  var cb=document.getElementById('clone-box');
+  if(cb)cb.style.display=(v==='clone')?'block':'none';
+  if(v==='pro_female'||v==='pro_male'){
+    alert('Студийные голоса и клонирование голоса доступны на платном тарифе AYVIA PRO. Сейчас используется базовый голос.');
+    sel.value='standard';
+    localStorage.setItem('ayvia_voice_tier','standard');
+  }
+}
+
 function tog(){document.getElementById('sb').classList.toggle('open')}function sm(b,m,p){mode=m;document.querySelectorAll('.nav-item').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.getElementById('pi').placeholder=p;document.getElementById('sb').classList.remove('open')}function qa(t){document.getElementById('pi').value=t;send(new Event('submit'))}function hf(e){var f=e.target.files[0];if(!f)return;var r=new FileReader();r.onload=()=>{imgUrl=r.result;document.getElementById('pi').placeholder='Фото прикреплено: '+f.name};r.readAsDataURL(f)}function add(r,t,im){document.getElementById('hero').style.display='none';var d=document.createElement('div');d.className='msg '+r;d.textContent=t;if(im){var i=document.createElement('img');i.src=im;d.appendChild(i)}var m=document.getElementById('msgs');m.appendChild(d);var s=document.getElementById('sc');s.scrollTop=s.scrollHeight;return d}async function send(e){e.preventDefault();var i=document.getElementById('pi'),t=i.value.trim();if(!t&&!imgUrl)return;add('user',t||'📎 Фото',imgUrl);var p=imgUrl;i.value='';imgUrl='';i.placeholder='Напишите ваш запрос...';var w=add('bot','⏳ Думаю...');try{var rs=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:t||'Реши проблему на фото по шагам',text:t||'Реши проблему на фото по шагам',mode:mode,style:localStorage.getItem('ayvia_style')||'friendly',image:p||undefined})});var dt=await rs.json();var ans=dt.answer||dt.reply||dt.error||'Готово.';w.textContent=ans;speakText(ans);if(dt.imageUrl||dt.image){var im=document.createElement('img');im.src=dt.imageUrl||dt.image;w.appendChild(im)}}catch{w.textContent='Ошибка связи'}var s=document.getElementById('sc');s.scrollTop=s.scrollHeight}if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});</script></body></html>
