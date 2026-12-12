@@ -1,3 +1,6 @@
+import 'dotenv/config';
+import { routeFastCloudChat } from './server/smart_router.ts';
+import { registerUserRoutes } from './server/user_auth.ts';
 import { registerUserRoutes } from './server/user_auth.ts';
 import { registerUserRoutes } from './server/user_auth.ts';
 import 'dotenv/config';
@@ -75,6 +78,25 @@ const WEB_DIR = path.resolve(__dirname, 'web');
 
 const app = express();
 app.use(express.json({ limit: '50mb' }));
+
+app.use(async (req, res, next) => {
+  if (req.method === 'POST' && req.path === '/chat') {
+    try {
+      const msg = String(req.body?.message || req.body?.text || '').trim();
+      const img = req.body?.image;
+      const mode = String(req.body?.mode || 'chat');
+      if ((msg || img) && mode !== 'image') {
+        const fast = await routeFastCloudChat(msg, req.body?.style, img);
+        if (fast) {
+          res.json({ ok: true, answer: fast, reply: fast, provider: 'ayvia-cloud-auto' });
+          return;
+        }
+      }
+    } catch (e) { console.error('[smart_router]', e); }
+  }
+  next();
+});
+
 
 // CORS headers: strict same-origin credentials on /auth and /chats, open on public endpoints
 app.use((req, res, next) => {

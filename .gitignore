@@ -15,3 +15,6 @@ data/generated/
 data/lineart_model/
 data/books/
 ayvia_backups/
+
+ayvia_dataset.jsonl
+data/
