@@ -18,6 +18,7 @@ import {
 } from './server/ai.ts';
 import { synthesizeSpeech } from './server/voice.ts';
 import { BOT_TEAM, dispatchToBotTeam, getRecentBotActivity } from './server/agents_hub.ts';
+import { getSelfImproveStats, rememberUserFact, saveBotLesson } from './server/self_improve.ts';
 import { startAutoTrainer, getTrainerStatus, addTrainingTopics, runOneTrainingCycle } from './server/auto_trainer.ts';
 import {
   classifyIntent,
@@ -673,6 +674,21 @@ app.all(/^\/(github|auth\/google|google)\/.*$/, (_req, res) => {
 
 
 // --- Background Auto-Trainer (ResearchBot) ---
+
+app.get('/memory/stats', (_req, res) => {
+  res.json({ ok: true, ...getSelfImproveStats() });
+});
+
+app.post('/memory/teach', (req: Request, res: Response) => {
+  const text = String(req.body?.text || '').trim();
+  const botId = String(req.body?.bot_id || 'all');
+  if (text) {
+    rememberUserFact(text, 'default', 'manual');
+    saveBotLesson(botId, text);
+  }
+  res.json({ ok: true, ...getSelfImproveStats() });
+});
+
 app.get('/trainer/status', (_req, res) => {
   res.json({ ok: true, ...getTrainerStatus() });
 });

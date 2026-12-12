@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { chat, type ChatMessage } from './ai.ts';
+import { buildPersonalBotContext, learnFromInteraction } from './self_improve.ts';
 import { editImage, generateImage, makeSlides } from './media.ts';
 import { buildZip, proposeProject } from './coder.ts';
 import { answerFromUrl, answerWeb, learnTopic } from './web.ts';
@@ -106,6 +107,7 @@ export async function dispatchToBotTeam(
 ): Promise<Record<string, unknown>> {
   const role = (forcedRole && forcedRole in BOT_TEAM ? forcedRole : 'auto') as BotRoleId;
   logBotActivity(BOT_TEAM[role].badge, 'получил задачу', userText || '[Фото/Файл]');
+  void learnFromInteraction(userText, role);
   const imgUrl = extractLastImageUrl(messages);
 
   // 1. Ветка VisionMediaBot (если есть фото или выбран бот дизайна/картинок)
@@ -183,7 +185,9 @@ export async function dispatchToBotTeam(
   // 4. Ветка AssistantBot (если выбран вручную)
   if (role === 'assistant') {
     const bot = BOT_TEAM.assistant;
-    const ans = await chat(messages, { systemInstruction: bot.systemPrompt });
+    const memCtx = buildPersonalBotContext(bot.id);
+  const fullSys = memCtx ? `${bot.systemPrompt}\n\n${memCtx}` : bot.systemPrompt;
+  const ans = await chat(messages, { systemInstruction: fullSys });
     return { type: 'chat', answer: `${bot.badge}\n\n${ans}`, bot: bot.name, creditAction: 'inference', creditAmount: 1.0 };
   }
 
@@ -226,6 +230,8 @@ export async function dispatchToBotTeam(
   }
 
   const bot = BOT_TEAM.assistant;
-  const ans = await chat(messages, { systemInstruction: bot.systemPrompt });
+  const memCtx = buildPersonalBotContext(bot.id);
+  const fullSys = memCtx ? `${bot.systemPrompt}\n\n${memCtx}` : bot.systemPrompt;
+  const ans = await chat(messages, { systemInstruction: fullSys });
   return { type: 'chat', answer: `${bot.badge}\n\n${ans}`, bot: bot.name, creditAction: 'inference', creditAmount: 1.0 };
 }
