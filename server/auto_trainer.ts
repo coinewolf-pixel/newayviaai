@@ -7,6 +7,10 @@ const TOPICS_FILE = path.join(DATA_DIR, 'learning_topics.txt');
 const STATE_FILE = path.join(DATA_DIR, 'trainer_state.json');
 
 const DEFAULT_TOPICS = [
+  'Лучшие техники и промпты для создания детских книжных раскрасок с чистым векторным контуром без теней',
+  'Векторная графика SVG, типографика и принципы создания запоминающихся логотипов',
+  'Промпт-инжиниринг для видео-нейросетей Sora, Kling и Runway Gen-3: свет, камера и динамика',
+  'Автоматизация продаж и контент-маркетинга в Instagram, Facebook и Telegram с помощью ИИ',
   'Современная архитектура SaaS и CRM систем на Python FastAPI, SQLite и React',
   'UI/UX дизайн 2026: Tailwind CSS, Bento Grid, тёмные темы и адаптивная вёрстка',
   'Разработка автономных ИИ-агентов, Function Calling и мультиагентных систем',

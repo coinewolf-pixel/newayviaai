@@ -21,6 +21,7 @@ import { BOT_TEAM, dispatchToBotTeam, getRecentBotActivity } from './server/agen
 import { getSelfImproveStats, rememberUserFact, saveBotLesson } from './server/self_improve.ts';
 import { anonymizeSensitiveData, queryArmenianLegalBase, createMcpClientKey, verifyMcpApiKey, listMcpKeys } from './server/mcp_connectors.ts';
 import { startAutoTrainer, getTrainerStatus, addTrainingTopics, runOneTrainingCycle } from './server/auto_trainer.ts';
+import { buildTrainingDatasetJsonl, generateColabTrainScript } from './server/dataset_export.ts';
 import {
   classifyIntent,
   extractUrl,
@@ -688,6 +689,21 @@ app.post('/memory/teach', (req: Request, res: Response) => {
     saveBotLesson(botId, text);
   }
   res.json({ ok: true, ...getSelfImproveStats() });
+});
+
+
+app.get('/trainer/export-dataset.jsonl', (_req, res) => {
+  const ds = buildTrainingDatasetJsonl();
+  res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="ayvia_dataset.jsonl"');
+  res.send(ds.jsonl);
+});
+
+app.get('/trainer/colab-script.py', (req: Request, res: Response) => {
+  const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'http';
+  const host = (req.headers['x-forwarded-host'] as string) || req.get('host') || 'ayvia.am';
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.send(generateColabTrainScript(`${proto}://${host}`));
 });
 
 app.get('/trainer/status', (_req, res) => {
