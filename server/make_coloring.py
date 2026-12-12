@@ -83,27 +83,30 @@ def main():
         out_t = model(tensor)[0, 0].numpy()
 
     line = ((out_t + 1.0) * 127.5).clip(0, 255).astype(np.uint8)
-    # 1. Апскейл до высокого разрешения для гладких кривых
-    scale_up = max(1.0, 1280.0 / max(orig_h, orig_w))
+
+    # 1. Апскейл до 1536px по длинной стороне для максимально плавных кривых без лесенок
+    scale_up = max(1.0, 1536.0 / max(orig_h, orig_w))
     hi_w, hi_h = int(orig_w * scale_up), int(orig_h * scale_up)
-    line = cv2.resize(line, (hi_w, hi_h), interpolation=cv2.INTER_CUBIC)
+    line = cv2.resize(line, (hi_w, hi_h), interpolation=cv2.INTER_LANCZOS4)
 
-    # 2. Подавляем серую «клеточку» и фоновую штриховку через билатеральное сглаживание
-    line = cv2.bilateralFilter(line, d=9, sigmaColor=55, sigmaSpace=55)
+    # 2. Мягкое сглаживание вдоль линий (убирает зерно, но сохраняет тонкие пряди волос и черты лица)
+    line = cv2.edgePreservingFilter(line, flags=1, sigma_s=35, sigma_r=0.18)
 
-    # 3. Адаптивное выделение только чётких контуров (убирает серые тени на одежде и фоне)
-    clean = cv2.adaptiveThreshold(
-        line, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, blockSize=21, C=11
-    )
-
-    # 4. Замыкаем разрывы в контурах платья/рукавов и делаем линию ровной как от чёрного линера
+    # 3. Замыкаем мелкие разрывы в контурах платья и волос (морфологическое закрытие тёмных линий)
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
-    clean = cv2.morphologyEx(clean, cv2.MORPH_OPEN, kernel, iterations=1)
-    clean = cv2.erode(clean, kernel, iterations=1)
+    line = cv2.erode(line, kernel, iterations=1)
+    line = cv2.dilate(line, kernel, iterations=1)
 
-    # 5. Мягкий антиалиасинг краёв и возврат к исходному размеру
-    clean = cv2.GaussianBlur(clean, (3, 3), 0.6)
-    final = cv2.resize(clean, (orig_w, orig_h), interpolation=cv2.INTER_AREA)
+    # 4. Плавная S-кривая контраста (без жёсткого порога -> нет пунктира и рваных краёв!)
+    # Всё светлее 215 становится чисто белым фоном, а линии от 80 до 215 плавно уходят в глубокий чёрный
+    f = line.astype(np.float32)
+    f = np.clip((f - 85.0) / (215.0 - 85.0), 0.0, 1.0)
+    f = f * f * (3.0 - 2.0 * f)
+    smooth_lines = (f * 255.0).astype(np.uint8)
+
+    # 5. Финальный антиалиасинг и возврат к исходному размеру
+    smooth_lines = cv2.GaussianBlur(smooth_lines, (3, 3), 0.7)
+    final = cv2.resize(smooth_lines, (orig_w, orig_h), interpolation=cv2.INTER_AREA)
 
     ok, buf = cv2.imencode(".png", final)
     sys.stdout.write(base64.b64encode(buf.tobytes()).decode("ascii"))
