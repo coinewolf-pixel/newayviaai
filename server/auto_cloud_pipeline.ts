@@ -8,15 +8,15 @@ const PY_BIN = '/home/ayvia/ayvia-ai.old/ComfyUI/venv/bin/python';
 
 const MODELS_TO_TRAIN = [
   {
-    slug: 'ayvia-chat-trainer',
-    title: 'AYVIA Chat & Analyst Auto Trainer',
+    slug: 'ayvia-chat-gpu-v2',
+    title: 'ayvia-chat-gpu-v2',
     baseModel: 'unsloth/Qwen2.5-3B-Instruct',
     ggufName: 'ayvia_qwen_tuned-unsloth.Q4_K_M.gguf',
     ollamaName: 'ayvia-tuned:latest',
   },
   {
-    slug: 'ayvia-coder-trainer',
-    title: 'AYVIA Coder & SaaS Auto Trainer',
+    slug: 'ayvia-coder-gpu-v2',
+    title: 'ayvia-coder-gpu-v2',
     baseModel: 'unsloth/Qwen2.5-Coder-7B-Instruct',
     ggufName: 'ayvia_coder_tuned-unsloth.Q4_K_M.gguf',
     ollamaName: 'ayvia-coder-tuned:latest',
@@ -44,8 +44,19 @@ export async function launchParallelCloudTraining(): Promise<{ ok: boolean; resu
 
   const kCfg = JSON.parse(fs.readFileSync(kaggleJson, 'utf-8')) as { username: string };
 
-  // 2. Запускаем ПАРАЛЛЕЛЬНО обучение сразу всех моделей в пуле на отдельных GPU Kaggle
-  for (const job of MODELS_TO_TRAIN) {
+  // 2. Запускаем обучение моделей по очереди (лимит Kaggle: 1 активная GPU-сессия за раз, интервал 35 мин)
+  for (let idx = 0; idx < MODELS_TO_TRAIN.length; idx++) {
+    const job = MODELS_TO_TRAIN[idx];
+    if (idx > 0) {
+      setTimeout(() => {
+        try {
+          const jDir = path.resolve(process.cwd(), 'data', 'kaggle_jobs', job.slug);
+          execSync(`${K_BIN} kernels push -p "${jDir}"`, { encoding: 'utf-8', timeout: 30000 });
+        } catch {}
+      }, idx * 35 * 60 * 1000);
+      logs.push(`⏳ Задача [${job.title}] поставлена в очередь Kaggle и стартует автоматически через ${idx * 35} мин.`);
+      continue;
+    }
     try {
       const jobDir = path.resolve(process.cwd(), 'data', 'kaggle_jobs', job.slug);
       fs.mkdirSync(jobDir, { recursive: true });
