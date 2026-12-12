@@ -22,7 +22,7 @@ import { getSelfImproveStats, rememberUserFact, saveBotLesson } from './server/s
 import { anonymizeSensitiveData, queryArmenianLegalBase, createMcpClientKey, verifyMcpApiKey, listMcpKeys } from './server/mcp_connectors.ts';
 import { startAutoTrainer, getTrainerStatus, addTrainingTopics, runOneTrainingCycle } from './server/auto_trainer.ts';
 import { startDailyGitHubSync, runGitHubDailySync } from './server/daily_sync.ts';
-import { getCloudMlStatus, pushDatasetToHuggingFace, importGgufToOllama } from './server/cloud_ml.ts';
+import { getCloudMlStatus, pushDatasetToHuggingFace, triggerKaggleGpuTraining, pullTrainedModelFromHfAndImport } from './server/cloud_ml.ts';
 import { startTelegramBridge, getConnectedServicesStatus } from './server/integrations.ts';
 import { buildTrainingDatasetJsonl, generateColabTrainScript, generateColabNotebookIpynb } from './server/dataset_export.ts';
 import {
@@ -728,9 +728,12 @@ app.post('/trainer/push-hf', async (_req, res) => {
   res.json(await pushDatasetToHuggingFace());
 });
 
-app.post('/trainer/import-gguf', (req: Request, res: Response) => {
-  const fname = String(req.body?.filename || 'ayvia_qwen_tuned-unsloth.Q4_K_M.gguf');
-  res.json(importGgufToOllama(fname));
+app.post('/trainer/train-kaggle', async (_req, res) => {
+  res.json(await triggerKaggleGpuTraining());
+});
+
+app.post('/trainer/import-gguf', async (_req, res) => {
+  res.json(await pullTrainedModelFromHfAndImport());
 });
 
 app.get('/trainer/status', (_req, res) => {
