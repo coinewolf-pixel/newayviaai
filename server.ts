@@ -21,6 +21,8 @@ import { BOT_TEAM, dispatchToBotTeam, getRecentBotActivity } from './server/agen
 import { getSelfImproveStats, rememberUserFact, saveBotLesson } from './server/self_improve.ts';
 import { anonymizeSensitiveData, queryArmenianLegalBase, createMcpClientKey, verifyMcpApiKey, listMcpKeys } from './server/mcp_connectors.ts';
 import { startAutoTrainer, getTrainerStatus, addTrainingTopics, runOneTrainingCycle } from './server/auto_trainer.ts';
+import { startDailyGitHubSync, runGitHubDailySync } from './server/daily_sync.ts';
+import { startTelegramBridge, getConnectedServicesStatus } from './server/integrations.ts';
 import { buildTrainingDatasetJsonl, generateColabTrainScript, generateColabNotebookIpynb } from './server/dataset_export.ts';
 import {
   classifyIntent,
@@ -732,6 +734,18 @@ app.post('/trainer/run-now', async (_req: Request, res: Response) => {
 });
 
 startAutoTrainer(45);
+startDailyGitHubSync();
+startTelegramBridge();
+
+// --- Daily GitHub Auto-Sync & External Integrations ---
+app.post('/sync/github-now', (_req, res) => {
+  res.json(runGitHubDailySync());
+});
+
+app.get('/integrations/status', (_req, res) => {
+  res.json({ ok: true, services: getConnectedServicesStatus() });
+});
+
 
 
 // --- Commercial Remote MCP Connectors (Anonymizer + Arlis/DataLex + Market RA) ---
