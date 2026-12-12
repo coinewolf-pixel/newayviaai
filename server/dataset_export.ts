@@ -137,3 +137,39 @@ else:
     print("ГОТОВО! Скачайте файл ayvia_qwen_tuned-unsloth.Q4_K_M.gguf и загрузите в Ollama на ваш сервер!")
 `;
 }
+
+
+export function generateColabNotebookIpynb(serverOrigin: string): string {
+  const scriptLines = generateColabTrainScript(serverOrigin)
+    .split('\n')
+    .map((line) => line + '\n');
+
+  const nb = {
+    nbformat: 4,
+    nbformat_minor: 0,
+    metadata: {
+      colab: { provenance: [], gpuType: 'T4' },
+      kernelspec: { name: 'python3', display_name: 'Python 3' },
+      accelerator: 'GPU',
+    },
+    cells: [
+      {
+        cell_type: 'markdown',
+        metadata: {},
+        source: [
+          '# 🚀 AYVIA AI — Облачное обучение на бесплатной видеокарте (GPU T4 / P100)\n',
+          '1. Убедитесь, что в меню выбрана видеокарта: **Среда выполнения → Сменить среду выполнения → T4 GPU**.\n',
+          '2. Нажмите кнопку **▶ (Запуск)** слева от ячейки ниже.',
+        ],
+      },
+      {
+        cell_type: 'code',
+        execution_count: null,
+        metadata: {},
+        outputs: [],
+        source: scriptLines,
+      },
+    ],
+  };
+  return JSON.stringify(nb, null, 2);
+}
