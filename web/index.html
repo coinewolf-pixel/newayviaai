@@ -177,4 +177,89 @@ function applyUiLang(lang){
   var ab=document.getElementById('ab'); if(ab&&ab.textContent.indexOf('(')===-1)ab.textContent=d.login;
 }
 
-function tog(){document.getElementById('sb').classList.toggle('open')}function sm(b,m,p){mode=m;document.querySelectorAll('.nav-item').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.getElementById('pi').placeholder=p;document.getElementById('sb').classList.remove('open')}function qa(t){document.getElementById('pi').value=t;send(new Event('submit'))}function hf(e){var f=e.target.files[0];if(!f)return;var r=new FileReader();r.onload=()=>{imgUrl=r.result;document.getElementById('pi').placeholder='Фото прикреплено: '+f.name};r.readAsDataURL(f)}function add(r,t,im){document.getElementById('hero').style.display='none';var d=document.createElement('div');d.className='msg '+r;d.textContent=t;if(im){var i=document.createElement('img');i.src=im;d.appendChild(i)}var m=document.getElementById('msgs');m.appendChild(d);var s=document.getElementById('sc');s.scrollTop=s.scrollHeight;return d}async function send(e){e.preventDefault();var i=document.getElementById('pi'),t=i.value.trim();if(!t&&!imgUrl)return;add('user',t||'📎 Фото',imgUrl);var p=imgUrl;i.value='';imgUrl='';i.placeholder='Напишите ваш запрос...';var w=add('bot','⏳ Думаю...');try{var rs=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:t||'Реши проблему на фото по шагам',text:t||'Реши проблему на фото по шагам',mode:mode,style:localStorage.getItem('ayvia_style')||'friendly',history:chatHistory,image:p||undefined})});var dt=await rs.json();var ans=dt.answer||dt.reply||dt.error||'Готово.';w.innerHTML=fmtMsg(ans);chatHistory.push({role:'user',content:t||'Фото'});chatHistory.push({role:'assistant',content:ans});if(chatHistory.length>20)chatHistory=chatHistory.slice(-20);saveChatStorage();speakText(ans);if(dt.imageUrl||dt.image){var im=document.createElement('img');im.src=dt.imageUrl||dt.image;w.appendChild(im)}}catch(err){w.textContent='Сервер перегружен или нет сети, попробуйте повторить запрос.'}var s=document.getElementById('sc');s.scrollTop=s.scrollHeight}if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});</script></body></html>
+function tog(){document.getElementById('sb').classList.toggle('open')}function sm(b,m,p){mode=m;document.querySelectorAll('.nav-item').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.getElementById('pi').placeholder=p;document.getElementById('sb').classList.remove('open')}function qa(t){document.getElementById('pi').value=t;send(new Event('submit'))}function hf(e){var f=e.target.files[0];if(!f)return;var r=new FileReader();r.onload=()=>{imgUrl=r.result;document.getElementById('pi').placeholder='Фото прикреплено: '+f.name};r.readAsDataURL(f)}function add(r,t,im){document.getElementById('hero').style.display='none';var d=document.createElement('div');d.className='msg '+r;d.textContent=t;if(im){var i=document.createElement('img');i.src=im;d.appendChild(i)}var m=document.getElementById('msgs');m.appendChild(d);var s=document.getElementById('sc');s.scrollTop=s.scrollHeight;return d}async function send(e){e.preventDefault();var i=document.getElementById('pi'),t=i.value.trim();if(!t&&!imgUrl)return;add('user',t||'📎 Фото',imgUrl);var p=imgUrl;i.value='';imgUrl='';i.placeholder='Напишите ваш запрос...';var w=add('bot','⏳ Думаю...');try{var rs=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:t||'Реши проблему на фото по шагам',text:t||'Реши проблему на фото по шагам',mode:mode,style:localStorage.getItem('ayvia_style')||'friendly',history:chatHistory,image:p||undefined})});var dt=await rs.json();var ans=dt.answer||dt.reply||dt.error||'Готово.';w.innerHTML=fmtMsg(ans);chatHistory.push({role:'user',content:t||'Фото'});chatHistory.push({role:'assistant',content:ans});if(chatHistory.length>20)chatHistory=chatHistory.slice(-20);saveChatStorage();speakText(ans);if(dt.imageUrl||dt.image){var im=document.createElement('img');im.src=dt.imageUrl||dt.image;w.appendChild(im)}}catch(err){w.textContent='Сервер перегружен или нет сети, попробуйте повторить запрос.'}var s=document.getElementById('sc');s.scrollTop=s.scrollHeight}if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});</script>
+<script>
+(function(){
+  function photoToColoringDataUrl(srcUrl){
+    return new Promise(function(resolve){
+      var img=new Image();
+      img.onload=function(){
+        var maxW=1024, scale=img.width>maxW?maxW/img.width:1;
+        var w=Math.round(img.width*scale), h=Math.round(img.height*scale);
+        var c=document.createElement('canvas'); c.width=w; c.height=h;
+        var ctx=c.getContext('2d');
+        ctx.drawImage(img,0,0,w,h);
+        var id=ctx.getImageData(0,0,w,h), d=id.data;
+        var gray=new Float32Array(w*h);
+        for(var i=0,j=0;i<d.length;i+=4,j++){
+          gray[j]=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];
+        }
+        // Сглаживание 3x3 для чистых линий без шума
+        var blur=new Float32Array(w*h);
+        for(var y=1;y<h-1;y++){
+          for(var x=1;x<w-1;x++){
+            var idx=y*w+x;
+            blur[idx]=(gray[idx-w-1]+2*gray[idx-w]+gray[idx-w+1]+2*gray[idx-1]+4*gray[idx]+2*gray[idx+1]+gray[idx+w-1]+2*gray[idx+w]+gray[idx+w+1])/16;
+          }
+        }
+        // Выделение контуров (Sobel) -> чёрные линии на чисто белом листе
+        for(var y=1;y<h-1;y++){
+          for(var x=1;x<w-1;x++){
+            var idx=y*w+x;
+            var gx=-blur[idx-w-1]+blur[idx-w+1]-2*blur[idx-1]+2*blur[idx+1]-blur[idx+w-1]+blur[idx+w+1];
+            var gy=-blur[idx-w-1]-2*blur[idx-w]-blur[idx-w+1]+blur[idx+w-1]+2*blur[idx+w]+blur[idx+w+1];
+            var mag=Math.sqrt(gx*gx+gy*gy);
+            var val=255-Math.min(255, mag*2.1);
+            if(val>215) val=255;
+            else if(val<95) val=0;
+            var p4=idx*4;
+            d[p4]=d[p4+1]=d[p4+2]=val; d[p4+3]=255;
+          }
+        }
+        ctx.putImageData(id,0,0);
+        resolve(c.toDataURL('image/png'));
+      };
+      img.src=srcUrl;
+    });
+  }
+
+  window.addEventListener('DOMContentLoaded',function(){
+    var f=document.getElementById('cf');
+    if(!f)return;
+    f.addEventListener('submit',async function(ev){
+      var pi=document.getElementById('pi');
+      var txt=(pi?pi.value:'').trim();
+      var prev=document.getElementById('prev');
+      var imgEl=prev?prev.querySelector('img'):null;
+      if(imgEl && imgEl.src && /(раскраск|raskrask|coloring|գունազարդ|контур|эскиз)/i.test(txt)){
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        var src=imgEl.src;
+        if(pi)pi.value='';
+        if(prev){prev.innerHTML='';prev.style.display='none';}
+        var box=document.getElementById('msgs');
+        var hero=document.getElementById('hero');
+        if(hero)hero.style.display='none';
+        if(box){
+          var uDiv=document.createElement('div');
+          uDiv.className='msg user';
+          uDiv.innerHTML='<img src="'+src+'" style="max-width:220px;border-radius:10px;display:block;margin-bottom:6px">'+(txt||'Сделай раскраску');
+          box.appendChild(uDiv);
+
+          var bDiv=document.createElement('div');
+          bDiv.className='msg bot';
+          bDiv.textContent='Готовлю контурную раскраску...';
+          box.appendChild(bDiv);
+
+          var outUrl=await photoToColoringDataUrl(src);
+          bDiv.innerHTML='<div style="font-weight:700;color:#f5b942;margin-bottom:8px">Готово! Ваша контурная раскраска:</div>'
+            +'<img src="'+outUrl+'" style="max-width:100%;border-radius:12px;background:#fff;border:1px solid rgba(255,255,255,.2);display:block;margin-bottom:10px">'
+            +'<a href="'+outUrl+'" download="ayvia_coloring.png" style="display:inline-block;background:#f5b942;color:#090d19;font-weight:700;padding:8px 14px;border-radius:10px;text-decoration:none;font-size:13px">⬇ Скачать раскраску (PNG)</a>';
+          box.scrollTop=box.scrollHeight;
+        }
+      }
+    }, true);
+  });
+})();
+</script>
+</body></html>
