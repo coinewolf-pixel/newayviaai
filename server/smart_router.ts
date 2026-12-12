@@ -1,3 +1,13 @@
+function tryEnqueueBrowserCommand(msg: string): string | null {
+  const m = msg.match(/(?:открой|запусти|перейди|atrkil|open)\s+(?:в\s+(?:google\s+)?chrome\s+|в\s+браузере\s+)?(https?:\/\/[^\s]+|[a-zA-Z0-9.-]+\.[a-z]{2,}(?:\/[^\s]*)?)/i);
+  if (!m) return null;
+  let url = m[1].trim();
+  if (!url.startsWith('http')) url = 'https://' + url;
+  const task = enqueuePcTask('open_url', { url });
+  return `✅ Команда отправлена вашему агенту AYVIA на ПК (ID: ${task.id}).\n🌐 Google Chrome откроет: **${url}** и проверит страницу.`;
+}
+
+import { enqueuePcTask } from './pc_bridge.ts';
 async function tryCreateGithubRepoFromPrompt(msg: string): Promise<string | null> {
   const m = msg.match(/(?:создай|сделай|sazdav|create)\s+(?:новый\s+)?(?:репозиторий|repo|repository|git)\s+(?:в\s+github\s+|на\s+гитхабе\s+)?([a-zA-Z0-9._-]{2,50})/i);
   if (!m) return null;
@@ -94,6 +104,8 @@ const OR_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 export async function routeFastCloudChat(userMessage: string, style?: string, imageDataUrl?: string, history?: Array<{ role: string; content: string }>): Promise<string | null> {
   const groqKey = (process.env.GROQ_API_KEY || '').trim();
   const openrouterKey = (process.env.OPENROUTER_API_KEY || '').trim();
+  const brResult = tryEnqueueBrowserCommand(userMessage);
+  if (brResult) return brResult;
   const ghResult = await tryCreateGithubRepoFromPrompt(userMessage);
   if (ghResult) return ghResult;
   userMessage = preprocessVinPrompt(userMessage);
